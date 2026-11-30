@@ -60,7 +60,7 @@ public class PushNotificationService {
     // marker added there needs adding here too, or its raw text shows up in DM notifications.
     // No marker Pages writes has a bracket inside it (it escapes or URL-encodes them), so the
     // payload leaves out "[" as well: that keeps matching linear when a body is full of "[[".
-    private static final Pattern CHAT_MARKER = Pattern.compile("\\[\\[(reply|event|lesson|files|code|pin|unpin):[^\\[\\]]*\\]\\]");
+    private static final Pattern CHAT_MARKER = Pattern.compile("\\[\\[(reply|event|lesson|files|code|pin|unpin|thread):[^\\[\\]]*\\]\\]");
     /** How long an unchanged subscription goes before a re-send refreshes last_used_at. */
     private static final Duration RESEEN_AFTER = Duration.ofDays(1);
 

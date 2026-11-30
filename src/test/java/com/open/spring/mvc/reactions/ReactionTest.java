@@ -21,7 +21,15 @@ class ReactionTest {
             assertEquals(Optional.of(reaction), Reaction.fromKey(reaction.key()));
         }
         List<String> keys = Arrays.stream(Reaction.values()).map(Reaction::key).toList();
-        assertEquals(List.of("like", "love", "haha", "wow", "sad", "celebrate"), keys);
+        assertEquals(List.of("like", "love", "haha", "wow", "sad", "celebrate",
+                "thumbsdown", "fire", "eyes", "check", "pray", "clap", "hundred", "rocket", "thinking", "party"), keys);
+    }
+
+    @Test
+    void everyNameFitsTheColumn() {
+        for (Reaction reaction : Reaction.values()) {
+            assertTrue(reaction.name().length() <= 16, reaction + " is longer than message_reaction.reaction");
+        }
     }
 
     @Test

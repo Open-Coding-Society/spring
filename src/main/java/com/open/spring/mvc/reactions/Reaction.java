@@ -14,7 +14,19 @@ public enum Reaction {
     HAHA("haha"),
     WOW("wow"),
     SAD("sad"),
-    CELEBRATE("celebrate");
+    CELEBRATE("celebrate"),
+    // Added for /dm's bigger reaction picker. New keys go after the old ones so existing rows
+    // and the page's order keep their meaning; each name fits message_reaction.reaction (16).
+    THUMBSDOWN("thumbsdown"),
+    FIRE("fire"),
+    EYES("eyes"),
+    CHECK("check"),
+    PRAY("pray"),
+    CLAP("clap"),
+    HUNDRED("hundred"),
+    ROCKET("rocket"),
+    THINKING("thinking"),
+    PARTY("party");
 
     private final String key;
 

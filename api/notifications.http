@@ -1,0 +1,104 @@
+### Chat alerts, statuses and saved messages API Tests
+
+This file exercises the routes behind /dm's Email alerts and Text alerts buttons, the phone
+number /login saves, pausing notifications, chat statuses, and Saved for later. See
+docs/notifications-architecture.md for how a message becomes an email or a text.
+
+Install the **REST Client** extension in VS Code and select the `local` or `deployed`
+environment. Configure `baseUrl`, `adminUid` and `adminPassword` in the Git-ignored
+`.vscode/settings.json`, as toolchain.http does. Never put passwords or a real phone number
+in this file: the numbers below are the reserved 555-01xx fiction range.
+
+### 1. Sign in
+
+# @name loginAlerts
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Your settings: emailEnabled, smsEnabled, email, hasPhone, phone (last four only), carrier, canText, snoozeUntil, status
+
+GET {{baseUrl}}/api/notifications/preferences
+Accept: application/json
+
+### 3. Turn email alerts off (either field may be left out)
+
+PUT {{baseUrl}}/api/notifications/preferences
+Content-Type: application/json
+
+{ "emailEnabled": false }
+
+### 4. And back on
+
+PUT {{baseUrl}}/api/notifications/preferences
+Content-Type: application/json
+
+{ "emailEnabled": true, "smsEnabled": true }
+
+### 5. The carriers /login offers (carrierNeeded is false when Twilio is configured)
+
+GET {{baseUrl}}/api/notifications/carriers
+
+### 6. Save a phone for text alerts (400 for a number that isn't one)
+
+PUT {{baseUrl}}/api/notifications/phone
+Content-Type: application/json
+
+{ "phone": "858-555-0123", "carrier": "verizon" }
+
+### 7. A test email (202), or a test text with "sms" (409 without a phone or a way to text it)
+
+POST {{baseUrl}}/api/notifications/test
+Content-Type: application/json
+
+{ "channel": "email" }
+
+### 8. Pause every alert for an hour (at most a week)
+
+PUT {{baseUrl}}/api/notifications/snooze
+Content-Type: application/json
+
+{ "minutes": 60 }
+
+### 9. Resume
+
+DELETE {{baseUrl}}/api/notifications/snooze
+
+### 10. Set a status for 2 hours (minutes 0 or left out keeps it)
+
+PUT {{baseUrl}}/api/notifications/status
+Content-Type: application/json
+
+{ "emoji": "🏫", "text": "In class", "minutes": 120 }
+
+### 11. Statuses by uid, for the people in your DMs
+
+GET {{baseUrl}}/api/notifications/statuses?uids={{adminUid}}
+
+### 12. Clear the status, and remove the phone
+
+DELETE {{baseUrl}}/api/notifications/status
+
+###
+
+DELETE {{baseUrl}}/api/notifications/phone
+
+### 13. Save a message for later ({type} is dm or group), list, then remove it
+
+PUT {{baseUrl}}/api/chat/saved/dm/1/1
+Content-Type: application/json
+
+{ "excerpt": "Bring the slides tomorrow", "senderName": "Grace Hopper", "chatName": "Grace Hopper" }
+
+###
+
+GET {{baseUrl}}/api/chat/saved
+
+###
+
+DELETE {{baseUrl}}/api/chat/saved/dm/1/1

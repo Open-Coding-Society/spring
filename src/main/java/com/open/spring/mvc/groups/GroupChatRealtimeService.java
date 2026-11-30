@@ -4,11 +4,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import com.open.spring.mvc.groups.GroupChatIdentityService.AuthenticatedIdentity;
+import com.open.spring.mvc.notifications.GroupMessageAlerts;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.reactions.ChatType;
 import com.open.spring.mvc.reactions.MessageReactionService;
@@ -32,6 +34,16 @@ public class GroupChatRealtimeService {
     private final GroupsJpaRepository groupsRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final MessageReactionService reactionService;
+    /**
+     * Push, email and text alerts for @mentions and thread replies (mvc/notifications). Optional
+     * and outside the constructor, so a service built by hand (the tests) sends none.
+     */
+    @Autowired(required = false)
+    private GroupMessageAlerts groupMessageAlerts;
+
+    void setGroupMessageAlerts(GroupMessageAlerts groupMessageAlerts) {
+        this.groupMessageAlerts = groupMessageAlerts;
+    }
 
     /** Saves the message, tells the group, and returns the group's messages as saved. */
     public List<GroupChatMessage> publishMessage(Long groupId, String message, String image, AuthenticatedIdentity identity) {
@@ -57,6 +69,11 @@ public class GroupChatRealtimeService {
                 .build();
 
         broadcastToGroup(groupId, event);
+        // Members it @mentions, and the people in the thread it replies in, hear about it
+        // outside the chat too. Never throws: the message is already saved and sent.
+        if (groupMessageAlerts != null) {
+            groupMessageAlerts.afterMessage(groupId, persisted, saved, identity.getUid());
+        }
         return saved;
     }
 

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.open.spring.mvc.notifications.MessageNotificationService;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.push.PushNotificationService;
 import com.open.spring.mvc.reactions.ChatType;
@@ -50,6 +52,16 @@ public class DirectMessageService {
     private final SimpMessagingTemplate messagingTemplate;
     private final PushNotificationService pushNotificationService;
     private final MessageReactionService reactionService;
+    /**
+     * Email and text alerts (mvc/notifications). Optional and outside the constructor, so a
+     * service built by hand (the tests) works without it and simply sends no email or text.
+     */
+    @Autowired(required = false)
+    private MessageNotificationService messageNotificationService;
+
+    void setMessageNotificationService(MessageNotificationService messageNotificationService) {
+        this.messageNotificationService = messageNotificationService;
+    }
 
     public record UnreadSender(String uid, String name) {
     }
@@ -162,10 +174,29 @@ public class DirectMessageService {
         // messages collapses into the newest instead of stacking up.
         String url = "/dm?dm=" + conversation.getId();
         String tag = "dm-" + conversation.getId();
+        List<MessageNotificationService.Recipient> alertRecipients = new ArrayList<>();
         for (Person participant : conversation.getParticipants()) {
             if (!participant.getId().equals(sender.getId())) {
-                pushNotificationService.notifyPerson(participant, sender.getName(), body, url, tag);
+                // Someone who paused notifications (/dm's Pause menu) gets no push either; that is
+                // checked after this commits, so it can never fail the send.
+                if (messageNotificationService == null) {
+                    pushNotificationService.notifyPerson(participant, sender.getName(), body, url, tag);
+                } else {
+                    messageNotificationService.pushUnlessSnoozed(participant, sender.getName(), body, url, tag);
+                }
+                alertRecipients.add(MessageNotificationService.Recipient.of(participant));
             }
+        }
+        // And an email and a text, each where that person left it on (/dm's Email and Text
+        // alerts), at most one per conversation every few minutes. Sent after this commits.
+        if (messageNotificationService != null) {
+            String headline = conversation.getParticipants().size() > 2
+                    ? sender.getName() + " sent a message in your group chat"
+                    : sender.getName() + " sent you a message";
+            String place = conversation.getParticipants().size() > 2 ? "your group chat" : "";
+            messageNotificationService.notify(alertRecipients, new MessageNotificationService.Alert(
+                    headline, sender.getName(), place, image != null && !image.isBlank() && text.isEmpty() ? "(sent an image)" : text,
+                    url, tag));
         }
         return event;
     }
