@@ -19,10 +19,13 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 /**
  * Every /api/calls refusal as {"reason": ...}, so the call page reads one field. It runs before the
- * app-wide advice and only for the calls controller. While calls.enabled is false every answer is
- * the same 404 calls_disabled, even to a request the guard or the JSON parser would refuse.
+ * app-wide advice and only for controllers in the packages its marker classes name: CallsPackage covers
+ * com.open.spring.mvc.calls and everything under it, so a new calls controller needs no edit here. A
+ * feature whose controllers sit in another package adds that package's marker class to the list. While
+ * calls.enabled is false every answer is the same 404 calls_disabled, even to a request the guard or the
+ * JSON parser would refuse.
  */
-@RestControllerAdvice(assignableTypes = { CallApiRestController.class, CallMeshRestController.class })
+@RestControllerAdvice(basePackageClasses = { CallsPackage.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CallExceptionHandler {
 
@@ -40,7 +43,7 @@ public class CallExceptionHandler {
 
     @ExceptionHandler(CallException.class)
     public ResponseEntity<Map<String, String>> refused(CallException exception) {
-        return answer(exception.getStatus(), exception.getReason());
+        return answer(exception.getStatus(), exception.getReason(), exception.getRetryAfterSeconds());
     }
 
     /** A body that isn't JSON is refused before the controller (and its guard) runs; answer as the guard would. */
@@ -70,14 +73,21 @@ public class CallExceptionHandler {
         return answer(HttpStatus.SERVICE_UNAVAILABLE, "CALLS_UNAVAILABLE");
     }
 
-    // A 503 means something Spring depends on is down, so the page is told when to try again.
     private ResponseEntity<Map<String, String>> answer(HttpStatus status, String reason) {
+        return answer(status, reason, null);
+    }
+
+    // A 503 means something Spring depends on is down, so the page is told when to try again; a 429 says
+    // how long its own limit lasts.
+    private ResponseEntity<Map<String, String>> answer(HttpStatus status, String reason, Integer retryAfterSeconds) {
         CallsProperties settings = properties.getIfAvailable();
         if (settings == null || !settings.isEnabled()) {
             return disabled();
         }
         ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
-        if (status == HttpStatus.SERVICE_UNAVAILABLE) {
+        if (retryAfterSeconds != null) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
+        } else if (status == HttpStatus.SERVICE_UNAVAILABLE) {
             response.header(HttpHeaders.RETRY_AFTER, "30");
         }
         return response.body(Map.of("reason", reason));
