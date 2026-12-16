@@ -35,6 +35,8 @@ import com.open.spring.mvc.calls.relay.CallHandChannel;
 import com.open.spring.mvc.calls.relay.CallRelayRestController;
 import com.open.spring.mvc.calls.relay.CallRelayService;
 import com.open.spring.mvc.calls.security.CallRateLimits;
+import com.open.spring.mvc.calls.settings.CallSettingsRestController;
+import com.open.spring.mvc.calls.settings.CallSettingsService;
 import com.open.spring.mvc.directmessages.DirectMessageConversation;
 import com.open.spring.mvc.directmessages.DirectMessageConversationJpaRepository;
 import com.open.spring.mvc.directmessages.DirectMessageService;
@@ -274,6 +276,11 @@ public final class CallTestStore {
     public CallApiRestController controller() {
         return new CallApiRestController(properties, new CallRequestGuard(properties), service, tokens, moderation,
                 live, presence, people, records, display, rules, policy, scheduler.clock);
+    }
+
+    /** GET /api/calls/settings and /settings/public over this store, as Spring wires them. */
+    public CallSettingsRestController settingsController(CallApiRestController calls) {
+        return new CallSettingsRestController(calls, new CallSettingsService(properties, kit));
     }
 
     /** POST /api/calls/relay over this store, as Spring wires it. */

@@ -254,14 +254,19 @@ public class CallApiRestController {
 
     /** The signed-in person, after the off switch and the page check; other calls controllers use it too. */
     public Person signedIn(Authentication authentication, HttpServletRequest request) {
-        if (!properties.isEnabled()) {
-            throw new CallException(HttpStatus.NOT_FOUND, "calls_disabled");
-        }
-        guard.check(request);
+        fromPages(request);
         Person person = authentication == null ? null : people.findByUid(authentication.getName());
         if (person == null) {
             throw new CallException(HttpStatus.UNAUTHORIZED, "unauthorized");
         }
         return person;
+    }
+
+    /** The off switch and the page check, for a route that needs no sign-in (GET /api/calls/settings/public). */
+    public void fromPages(HttpServletRequest request) {
+        if (!properties.isEnabled()) {
+            throw new CallException(HttpStatus.NOT_FOUND, "calls_disabled");
+        }
+        guard.check(request);
     }
 }
