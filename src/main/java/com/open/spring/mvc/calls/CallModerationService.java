@@ -8,8 +8,9 @@ import com.open.spring.mvc.person.Person;
 /**
  * What a moderator (a role in calls.policy.moderator-roles) can do in a call, through Spring's
  * connection to the room: pause someone, which sends them to the lobby until a moderator resumes
- * them; remove them; pick whose shared screen the room's display shows; or end the call. Galène can't take back a pass, so a pause or removal is kept
- * first, and Spring sends out anyone who joins with an old pass while it lasts (CallConnectionService).
+ * them; remove them; or end the call. The room display's screens are CallDisplayService's. Galène can't
+ * take back a pass, so a pause or removal is kept first, and Spring sends out anyone who joins with an
+ * old pass while it lasts (CallConnectionService).
  */
 @Service
 public class CallModerationService {
@@ -22,10 +23,11 @@ public class CallModerationService {
     private final CallConnectionService connections;
     private final CallsProperties properties;
     private final CallPolicySettings policy;
+    private final CallRules rules;
 
     public CallModerationService(CallRoomService rooms, CallPresence presence, CallSupervisor supervisor,
             CallDirectory directory, CallMedia moderators, CallConnectionService connections,
-            CallsProperties properties, CallPolicySettings policy) {
+            CallsProperties properties, CallPolicySettings policy, CallRules rules) {
         this.rooms = rooms;
         this.presence = presence;
         this.supervisor = supervisor;
@@ -34,6 +36,7 @@ public class CallModerationService {
         this.connections = connections;
         this.properties = properties;
         this.policy = policy;
+        this.rules = rules;
     }
 
     /** 404 PARTICIPANT_NOT_FOUND unless they are connected; 503 MEDIA_UNAVAILABLE when Spring can't send them out. */
@@ -59,13 +62,14 @@ public class CallModerationService {
      * rules would still keep them waiting; their pause is over either way.
      */
     public void resume(Person moderator, long callId, String identity) {
-        String room = roomFor(moderator, callId).getRoomName();
+        CallRoomEntity entity = roomFor(moderator, callId);
+        String room = entity.getRoomName();
         CallParticipant participant = supervisor.release(room, identity);
         if (participant == null) {
             throw new CallException(HttpStatus.NOT_FOUND, "PARTICIPANT_NOT_FOUND");
         }
         directory.publish(room);
-        CallDecision decision = CallPolicy.decide(policy, presence.present(room), participant, presence.removed(room));
+        CallDecision decision = rules.decide(entity, participant);
         if (decision.outcome() != CallDecision.Outcome.ALLOW) {
             throw new CallException(HttpStatus.CONFLICT, decision.reason());
         }
@@ -81,29 +85,6 @@ public class CallModerationService {
         if (!sentOut) {
             throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "MEDIA_UNAVAILABLE");
         }
-    }
-
-    /**
-     * Puts this person's shared screen on the room's display, in place of anyone's before: 404
-     * PARTICIPANT_NOT_FOUND unless they are connected. The display shows it whenever they share,
-     * until a moderator changes it or the call ends; nothing reaches the display until one picks.
-     */
-    public void show(Person moderator, long callId, String identity) {
-        String room = roomFor(moderator, callId).getRoomName();
-        if (!presence.showIfPresent(room, identity)) {
-            throw new CallException(HttpStatus.NOT_FOUND, "PARTICIPANT_NOT_FOUND");
-        }
-        directory.publish(room);
-    }
-
-    /**
-     * Takes this person's shared screen off the room's display, if it is the one on it. The room's
-     * list goes out either way, so pressing again repairs a list that didn't reach the pages.
-     */
-    public void hide(Person moderator, long callId, String identity) {
-        String room = roomFor(moderator, callId).getRoomName();
-        presence.hide(room, identity);
-        directory.publish(room);
     }
 
     /** Everyone in the room is sent out with ENDED, and the call ends. */

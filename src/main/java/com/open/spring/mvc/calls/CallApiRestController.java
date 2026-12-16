@@ -1,5 +1,7 @@
 package com.open.spring.mvc.calls;
 
+import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.dao.DataAccessException;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.open.spring.mvc.calls.display.CallDisplayService;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 
@@ -35,10 +38,18 @@ public class CallApiRestController {
      * A room as the call page sees it, with how many people are connected, whether a moderator
      * paused the person asking, and the chat that keeps the call's record, which the page shows
      * beside it (null for a course with no class group), and what carries the video ("mesh" or
-     * "galene", calls.media); its name on Galène and who opened it stay in Spring.
+     * "galene", calls.media); its name on Galène and who opened it stay in Spring. supervisorPresent
+     * says whether a supervisor (a teacher) is connected, for the page's teacher badge; people names who
+     * is connected, for a team page's "Call on now", and is null for a mentor while students are in the
+     * call without a teacher (CallRules.maySeeWhoIsIn); serverTime lets a page line its clock up with Spring's.
      */
     public record CallView(Long id, String state, String title, String contextType, String contextKey, String purpose,
-            int participantCount, boolean paused, CallRecords.Chat chat, String media) {
+            int participantCount, boolean paused, CallRecords.Chat chat, String media, boolean supervisorPresent,
+            List<Present> people, String serverTime) {
+    }
+
+    /** Someone connected to a call: their name and the roles the safety rules name. Uids stay in Spring. */
+    public record Present(String name, List<String> roles) {
     }
 
     private final CallsProperties properties;
@@ -50,10 +61,23 @@ public class CallApiRestController {
     private final CallPresence presence;
     private final PersonJpaRepository people;
     private final CallRecords records;
+    private final CallDisplayService display;
+    private final CallRules rules;
+    private final CallPolicySettings policy;
+    private final Clock clock;
 
     public CallApiRestController(CallsProperties properties, CallRequestGuard guard, CallRoomService rooms,
             CallTokenService tokens, CallModerationService moderation, CallLiveService live, CallPresence presence,
-            PersonJpaRepository people, CallRecords records) {
+            PersonJpaRepository people, CallRecords records, CallDisplayService display, CallRules rules,
+            CallPolicySettings policy) {
+        this(properties, guard, rooms, tokens, moderation, live, presence, people, records, display, rules, policy,
+                Clock.systemUTC());
+    }
+
+    CallApiRestController(CallsProperties properties, CallRequestGuard guard, CallRoomService rooms,
+            CallTokenService tokens, CallModerationService moderation, CallLiveService live, CallPresence presence,
+            PersonJpaRepository people, CallRecords records, CallDisplayService display, CallRules rules,
+            CallPolicySettings policy, Clock clock) {
         this.properties = properties;
         this.guard = guard;
         this.rooms = rooms;
@@ -63,13 +87,28 @@ public class CallApiRestController {
         this.presence = presence;
         this.people = people;
         this.records = records;
+        this.display = display;
+        this.rules = rules;
+        this.policy = policy;
+        this.clock = clock;
     }
 
     private CallView view(CallRoomEntity room, Person person) {
+        String roomName = room.getRoomName();
+        Collection<CallParticipant> present = presence.present(roomName);
+        List<Present> who = rules.maySeeWhoIsIn(roomName, tokens.participant(person))
+                ? present.stream().map(this::presentOf).toList()
+                : null;
         return new CallView(room.getId(), room.getState().name(), room.getTitle(), room.getContextType().name(),
-                room.getContextKey(), room.getPurpose(), presence.present(room.getRoomName()).size(),
+                room.getContextKey(), room.getPurpose(), present.size(),
                 tokens.isPaused(person, room), records.chatOf(room.getContextType(), room.getContextKey()).orElse(null),
-                properties.isMesh() ? CallsProperties.MESH : CallsProperties.GALENE);
+                properties.mediaName(), rules.hasSupervisor(roomName), who, clock.instant().toString());
+    }
+
+    private Present presentOf(CallParticipant participant) {
+        Person person = participant.uid() == null ? null : people.findByUid(participant.uid());
+        String name = person == null || person.getName() == null ? "" : person.getName();
+        return new Present(name, CallPolicy.namedRoles(policy, participant.roles()));
     }
 
     /**
@@ -138,21 +177,49 @@ public class CallApiRestController {
     }
 
     /**
-     * POST .../show - a moderator puts this person's shared screen on the room's display: 204, or 404
-     * PARTICIPANT_NOT_FOUND unless they are in the call.
+     * POST .../show - a moderator asks to put this person's shared screen on the room's display beside
+     * the others: 204, 404 PARTICIPANT_NOT_FOUND unless they are in the call, or 409 DISPLAY_FULL. It
+     * shows once they tap Allow (display/allow); a moderator's own screen shows at once.
      */
     @PostMapping("/{id:\\d+}/participants/{identity:[A-Za-z0-9_-]{1,64}}/show")
     public ResponseEntity<Void> show(@PathVariable long id, @PathVariable String identity,
             Authentication authentication, HttpServletRequest request) {
-        moderation.show(signedIn(authentication, request), id, identity);
+        display.show(signedIn(authentication, request), id, identity);
         return ResponseEntity.noContent().build();
     }
 
-    /** POST .../hide - takes this person's shared screen off the room's display if it is on it: 204. */
+    /** POST .../show-only - as show, in place of every screen on the display: 204, or 404 PARTICIPANT_NOT_FOUND. */
+    @PostMapping("/{id:\\d+}/participants/{identity:[A-Za-z0-9_-]{1,64}}/show-only")
+    public ResponseEntity<Void> showOnly(@PathVariable long id, @PathVariable String identity,
+            Authentication authentication, HttpServletRequest request) {
+        display.showOnly(signedIn(authentication, request), id, identity);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** POST .../hide - takes this person's shared screen off the room's display and clears their Allow: 204. */
     @PostMapping("/{id:\\d+}/participants/{identity:[A-Za-z0-9_-]{1,64}}/hide")
     public ResponseEntity<Void> hide(@PathVariable long id, @PathVariable String identity,
             Authentication authentication, HttpServletRequest request) {
-        moderation.hide(signedIn(authentication, request), id, identity);
+        display.hide(signedIn(authentication, request), id, identity);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * POST /api/calls/{id}/display/allow - the person allows the screen a moderator asked to show: 200
+     * {pass}, the pass into the room's screen subgroup under Galène (null under mesh), or 404 NOT_ASKED.
+     * Only they can allow theirs; asking again gives a new pass.
+     */
+    @PostMapping("/{id:\\d+}/display/allow")
+    public CallDisplayService.Allowed allowDisplay(@PathVariable long id, Authentication authentication,
+            HttpServletRequest request) {
+        return display.allow(signedIn(authentication, request), id);
+    }
+
+    /** POST /api/calls/{id}/display/leave - the person says Not now, or takes their own screen off: 204. */
+    @PostMapping("/{id:\\d+}/display/leave")
+    public ResponseEntity<Void> leaveDisplay(@PathVariable long id, Authentication authentication,
+            HttpServletRequest request) {
+        display.leave(signedIn(authentication, request), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -185,8 +252,8 @@ public class CallApiRestController {
         return tokens.displayFor(signedIn(authentication, request), id);
     }
 
-    /** The signed-in person, after the off switch and the page check; CallMeshRestController uses it too. */
-    Person signedIn(Authentication authentication, HttpServletRequest request) {
+    /** The signed-in person, after the off switch and the page check; other calls controllers use it too. */
+    public Person signedIn(Authentication authentication, HttpServletRequest request) {
         if (!properties.isEnabled()) {
             throw new CallException(HttpStatus.NOT_FOUND, "calls_disabled");
         }

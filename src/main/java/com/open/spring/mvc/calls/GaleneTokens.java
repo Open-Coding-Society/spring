@@ -77,4 +77,18 @@ public final class GaleneTokens {
     public static String watch(CallsProperties properties, String identity, String room) {
         return sign(properties, identity, room, List.of());
     }
+
+    /** The permission sets a pass that isn't Spring's own may carry: watch, present, or the caption bot's caption. */
+    private static final List<List<String>> ALLOWED = List.of(List.of(), List.of("present"), List.of("caption"));
+
+    /**
+     * A pass with one of the sets a person's or device's pass may carry ([], ["present"] or ["caption"]);
+     * any other set (op above all) is refused, so no feature can hand out more than these.
+     */
+    public static String pass(CallsProperties properties, String identity, String room, List<String> permissions) {
+        if (!ALLOWED.contains(permissions)) {
+            throw new IllegalArgumentException("A Galène pass may carry only [], [present] or [caption]");
+        }
+        return sign(properties, identity, room, permissions);
+    }
 }

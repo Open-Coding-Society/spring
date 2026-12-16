@@ -11,9 +11,10 @@ import com.open.spring.mvc.person.Person;
 
 /**
  * Passes into a call's room: who may join comes from CallRoomService, the safety rules from
- * CallPolicy with who is connected now (CallPresence), and the pass from GaleneTokens for Galène or
- * MeshRelay for the browsers' own calls (calls.media). Spring makes sure it knows who is in the room
- * first (CallMedia.ready), so the rules read who is really there.
+ * CallRules (CallPolicy with who is connected now, then every feature's CallJoinRule), and the pass from
+ * GaleneTokens for Galène or MeshRelay for the browsers' own calls (calls.media). Spring makes sure it
+ * knows who is in the room first (CallMedia.ready), so the rules read who is really there. Room displays
+ * and presenters get passes for the room's screen subgroup (CallScreenGroup), never for the call itself.
  */
 @Service
 public class CallTokenService {
@@ -38,15 +39,17 @@ public class CallTokenService {
     private final CallMedia moderators;
     private final CallsProperties properties;
     private final CallPolicySettings policy;
+    private final CallRules rules;
 
     public CallTokenService(CallRoomService rooms, CallPresence presence, CallSupervisor supervisor,
-            CallMedia moderators, CallsProperties properties, CallPolicySettings policy) {
+            CallMedia moderators, CallsProperties properties, CallPolicySettings policy, CallRules rules) {
         this.rooms = rooms;
         this.presence = presence;
         this.supervisor = supervisor;
         this.moderators = moderators;
         this.properties = properties;
         this.policy = policy;
+        this.rules = rules;
     }
 
     /**
@@ -65,8 +68,7 @@ public class CallTokenService {
             throw new CallException(HttpStatus.FORBIDDEN, CallConnectionService.PAUSED);
         }
         moderators.ready(roomName);
-        CallDecision decision = CallPolicy.decide(policy, presence.present(roomName), joining,
-                presence.removed(roomName));
+        CallDecision decision = rules.decide(room, joining);
         if (decision.outcome() != CallDecision.Outcome.ALLOW) {
             throw new CallException(HttpStatus.FORBIDDEN, decision.reason());
         }
@@ -85,9 +87,10 @@ public class CallTokenService {
 
     /**
      * A pass for a room display: a classroom TV signed in as a moderator, which shows the shared
-     * screen a moderator picks (CallModerationService.show). It may only watch (GaleneTokens.watch)
-     * and has an identity of its own (CallIdentity.ofDisplay), so it is never the teacher in the
-     * call, never counts as a person or a supervisor, and isn't on the room's list of people
+     * screens moderators pick and their presenters allowed (CallDisplayService). It may only watch
+     * (GaleneTokens.watch), only the room's screen subgroup, so it never receives a camera or a
+     * microphone, and it has an identity of its own (CallIdentity.ofDisplay), so it is never the teacher
+     * in the call, never counts as a person or a supervisor, and isn't on the room's list of people
      * (CallConnectionService). 403 NOT_A_MODERATOR or NOT_A_MEMBER, or 503 MEDIA_UNAVAILABLE, which is
      * also the answer for mesh calls: a display needs Galène, since browsers in a mesh only send to people.
      */
@@ -96,18 +99,27 @@ public class CallTokenService {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_A_MODERATOR");
         }
         CallRoomEntity room = rooms.find(person, callId);
+        String identity = CallIdentity.ofDisplay(person.getUid(), properties.identityKey());
+        presence.rememberDisplay(identity);
+        return screenPass(room.getRoomName(), identity, List.of());
+    }
+
+    /**
+     * A pass into a room's screen subgroup for this identity: a watch pass ([]) for a display, a
+     * watcher or a booth, or a presenter's (["present"]) once they allowed their screen on the display.
+     * Spring joins the subgroup first: it checks everyone who arrives there, and Galène's autokick
+     * sends out anyone in a group with no operator. 503 MEDIA_UNAVAILABLE under mesh, which has no
+     * subgroup, or while Galène isn't set up or doesn't answer.
+     */
+    public JoinToken screenPass(String roomName, String identity, List<String> permissions) {
         CallsProperties.Galene galene = properties.getGalene();
         if (properties.isMesh() || !galene.isConfigured()) {
             throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "MEDIA_UNAVAILABLE");
         }
-        String roomName = room.getRoomName();
-        // Spring joins first: it names the display when it arrives, and Galène's autokick sends out
-        // anyone in a room with no operator.
-        moderators.ready(roomName);
-        String identity = CallIdentity.ofDisplay(person.getUid(), galene.getKey());
-        presence.rememberDisplay(identity);
-        return JoinToken.galene(galene.endpoint(), galene.groupOf(roomName), GaleneTokens.watch(properties, identity, roomName),
-                properties.getTokenTtlSeconds(), false);
+        String screenRoom = CallScreenGroup.of(roomName);
+        moderators.ready(screenRoom);
+        return JoinToken.galene(galene.endpoint(), galene.groupOf(screenRoom),
+                GaleneTokens.pass(properties, identity, screenRoom, permissions), properties.getTokenTtlSeconds(), false);
     }
 
     /** Whether a moderator paused this person in this room; the page asks while it waits in the lobby. */
@@ -119,7 +131,7 @@ public class CallTokenService {
     }
 
     /** The person as the rules see them: their identity in the call and the roles the rules name. */
-    CallParticipant participant(Person person) {
+    public CallParticipant participant(Person person) {
         List<String> roles = person.getRoles() == null ? List.of() : person.getRoles();
         return new CallParticipant(CallIdentity.of(person.getUid(), properties.identityKey()), person.getUid(),
                 Set.copyOf(CallPolicy.namedRoles(policy, roles)));
