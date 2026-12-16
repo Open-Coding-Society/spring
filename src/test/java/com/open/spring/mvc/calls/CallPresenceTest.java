@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -137,33 +138,109 @@ class CallPresenceTest {
     }
 
     @Test
-    void theDisplayShowsOnePersonsShareUntilAModeratorChangesItOrTheCallEnds() {
+    void theDisplayListsScreensInTheOrderPickedAndShowsEachOnlyAfterItsAllow() {
         presence.joined("room-1", "c1", ADA);
         presence.joined("room-1", "c2", NIKO);
-        assertTrue(presence.showIfPresent("room-1", "id-ada"));
-        assertTrue(presence.showIfPresent("room-1", "id-niko"));
-        assertEquals("id-niko", presence.shown("room-1"));
-        assertNull(presence.shown("room-2"));
 
-        assertFalse(presence.hide("room-1", "id-ada"), "Ada's share wasn't on it");
-        assertEquals("id-niko", presence.shown("room-1"));
-        assertTrue(presence.hide("room-1", "id-niko"));
-        assertNull(presence.shown("room-1"));
+        assertEquals(CallPresence.Show.ASKED, presence.show("room-1", "id-ada", false, 4));
+        assertEquals(CallPresence.Show.SHOWN, presence.show("room-1", "id-niko", true, 4));
+        assertEquals(List.of(new CallPresence.Shown("id-ada", false), new CallPresence.Shown("id-niko", true)),
+                presence.shown("room-1"));
+        assertFalse(presence.isOnDisplay("room-1", "id-ada"), "asked, not allowed yet");
+        assertTrue(presence.isOnDisplay("room-1", "id-niko"));
+        assertEquals(List.of(), presence.shown("room-2"));
 
-        presence.showIfPresent("room-1", "id-ada");
+        assertTrue(presence.allow("room-1", "id-ada"));
+        assertTrue(presence.isOnDisplay("room-1", "id-ada"));
+        assertEquals(CallPresence.Show.SHOWN, presence.show("room-1", "id-ada", false, 4), "already allowed and still on");
+    }
+
+    @Test
+    void takingAScreenOffClearsItsAllowSoShowingItAgainAsksAgain() {
+        presence.joined("room-1", "c1", ADA);
+        presence.show("room-1", "id-ada", false, 4);
+        presence.allow("room-1", "id-ada");
+
+        assertTrue(presence.hide("room-1", "id-ada"));
+        assertFalse(presence.hide("room-1", "id-ada"), "already off");
+        assertFalse(presence.isOnDisplay("room-1", "id-ada"));
+        assertEquals(CallPresence.Show.ASKED, presence.show("room-1", "id-ada", false, 4));
+
         presence.clear("room-1");
-        assertNull(presence.shown("room-1"));
+        assertEquals(List.of(), presence.shown("room-1"), "the call ending clears the list");
+    }
+
+    @Test
+    void aFullDisplayRefusesAnotherScreen() {
+        presence.joined("room-1", "c1", ADA);
+        presence.joined("room-1", "c2", NIKO);
+        presence.show("room-1", "id-ada", false, 1);
+
+        assertEquals(CallPresence.Show.FULL, presence.show("room-1", "id-niko", false, 1));
+        assertEquals(CallPresence.Show.ASKED, presence.show("room-1", "id-ada", false, 1), "one already on keeps its place");
+    }
+
+    @Test
+    void showOnlyTakesEveryOtherScreenOff() {
+        presence.joined("room-1", "c1", ADA);
+        presence.joined("room-1", "c2", NIKO);
+        presence.show("room-1", "id-ada", true, 4);
+        presence.show("room-1", "id-niko", false, 4);
+
+        CallPresence.ShowOnly done = presence.showOnly("room-1", "id-niko", false);
+
+        assertEquals(CallPresence.Show.ASKED, done.result());
+        assertEquals(List.of("id-ada"), done.removed());
+        assertEquals(List.of(new CallPresence.Shown("id-niko", false)), presence.shown("room-1"));
+    }
+
+    @Test
+    void onlySomeoneAskedCanAllow() {
+        presence.joined("room-1", "c1", ADA);
+
+        assertFalse(presence.allow("room-1", "id-ada"));
+        assertFalse(presence.isOnDisplay("room-1", "id-ada"));
     }
 
     @Test
     void aPickIsKeptOnlyForSomeoneInTheCall() {
-        assertFalse(presence.showIfPresent("room-1", "id-ada"), "Ada isn't connected");
-        assertNull(presence.shown("room-1"));
+        assertEquals(CallPresence.Show.NOT_PRESENT, presence.show("room-1", "id-ada", false, 4), "Ada isn't connected");
+        assertEquals(List.of(), presence.shown("room-1"));
 
         // A pick that comes just after the call ended isn't kept for the room's next call.
         presence.joined("room-1", "c1", ADA);
         presence.clear("room-1");
-        assertFalse(presence.showIfPresent("room-1", "id-ada"));
-        assertNull(presence.shown("room-1"));
+        assertEquals(CallPresence.Show.NOT_PRESENT, presence.show("room-1", "id-ada", false, 4));
+        assertEquals(List.of(), presence.shown("room-1"));
+    }
+
+    @Test
+    void handsAreKeptInTheOrderTheyWentUp() {
+        assertTrue(presence.raiseHand("room-1", "id-niko"));
+        assertTrue(presence.raiseHand("room-1", "id-ada"));
+        assertFalse(presence.raiseHand("room-1", "id-niko"), "already up");
+
+        assertEquals(List.of("id-niko", "id-ada"), presence.hands("room-1"));
+        assertTrue(presence.lowerHand("room-1", "id-niko"));
+        assertEquals(List.of("id-ada"), presence.hands("room-1"));
+        assertEquals(List.of("id-ada"), presence.lowerAllHands("room-1"));
+        assertEquals(List.of(), presence.hands("room-1"));
+    }
+
+    @Test
+    void passesThatArentPeoplesAreKeptApartAndNeverCounted() {
+        presence.rememberService("id-bot", new CallPresence.Service("caption-bot", "Captions"));
+        presence.rememberWatcher("id-lap", new CallPresence.Watcher("lap-screen", "Ada", Set.of("ROLE_STUDENT")));
+        presence.observerJoined("room-1", "b1", "id-bot");
+        presence.screenJoined("room-1", "s1", "id-lap");
+
+        assertTrue(presence.isDevice("id-bot"));
+        assertTrue(presence.isDevice("id-lap"));
+        assertEquals(Set.of(), present("room-1"));
+        assertEquals(Set.of("id-bot"), presence.connectedServices("room-1").keySet());
+        assertEquals(Set.of("id-lap"), presence.connectedWatchers("room-1").keySet());
+        assertTrue(presence.isConnected("room-1", "id-lap"));
+        assertEquals("id-bot", presence.observerLeft("room-1", "b1"));
+        assertEquals(Map.of(), presence.connectedServices("room-1"));
     }
 }

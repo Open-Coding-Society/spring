@@ -26,7 +26,8 @@ import jakarta.servlet.http.HttpServletRequest;
 public class CallMeshRestController {
 
     /** POST .../join body: the pass from POST /api/calls/{id}/token. */
-    public record JoinRequest(String token) {}
+    /** shareOnly: a second connection of someone already in the call that only sends their screen. */
+    public record JoinRequest(String token, Boolean shareOnly) {}
 
     /** The body of every other route: the page's connection, and what it sends. */
     public record ConnectionRequest(String connection) {}
@@ -58,15 +59,17 @@ public class CallMeshRestController {
     }
 
     /**
-     * POST .../join {token} - 200 {connection, inbox, peers, people, heartbeatSeconds}; 403
-     * PASS_REJECTED, ROOM_FULL, or the reason Spring sent the page straight back out with (REMOVED,
-     * PAUSED, WAITING_FOR_SUPERVISOR...).
+     * POST .../join {token, shareOnly?} - 200 {connection, identity, inbox, peers, people, room,
+     * heartbeatSeconds}; 403 PASS_REJECTED, ROOM_FULL, or the reason Spring sent the page straight back
+     * out with (REMOVED, PAUSED, WAITING_FOR_SUPERVISOR...). With shareOnly the connection only sends the
+     * person's screen: 403 NOT_IN_CALL unless they are in the call, 409 ALREADY_SHARING for a second one;
+     * it takes a place of its own toward calls.mesh.max-people.
      */
     @PostMapping("/join")
     public MeshRelay.Joined join(@PathVariable long id, @RequestBody JoinRequest body, Authentication authentication,
             HttpServletRequest request) {
         Caller caller = caller(id, authentication, request);
-        return relay.join(caller.room(), caller.identity(), body.token());
+        return relay.join(caller.room(), caller.identity(), body.token(), Boolean.TRUE.equals(body.shareOnly()));
     }
 
     /** POST .../hello {connection} - 204; Spring sends {"type":"hello"} to the page's inbox. */

@@ -3,10 +3,12 @@ package com.open.spring.mvc.calls;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -58,6 +60,7 @@ final class GaleneModerator {
     // Everyone else in the room, by connection: Galène names a person by the pass's sub (their identity).
     private final Map<String, String> connections = new LinkedHashMap<>();
     private Socket socket;
+    private Set<String> published = new HashSet<>(); // the group data keys Spring set, which Galène keeps until deleted
     private String username = GaleneTokens.MODERATOR;
     private boolean joined;
     private boolean synced;
@@ -161,14 +164,47 @@ final class GaleneModerator {
     }
 
     /**
-     * Sets the room's "people" (identity to name, roles, paused), which Galène hands to every page in
-     * the room now and to each one that joins. Only an operator may set it, and Spring is the only one.
+     * Sets the room's group data to the room envelope (CallDirectory), which Galène hands to every page
+     * in the room now and to each one that joins. Only an operator may set it, and Spring is the only one.
+     * Galène merges what it is sent into what it holds and deletes a key sent as null, so a key Spring
+     * set before (a section) and isn't sending now is sent as null.
      */
-    synchronized boolean publish(Map<String, Object> people) {
+    synchronized boolean publish(Map<String, Object> envelope) {
         if (!joined || ended) {
             return false;
         }
-        return setData(Map.of("people", people));
+        Map<String, Object> value = new HashMap<>(envelope);
+        for (String key : published) {
+            if (!envelope.containsKey(key)) {
+                value.put(key, null);
+            }
+        }
+        boolean sent = setData(value);
+        if (sent) {
+            published = new HashSet<>(envelope.keySet());
+        }
+        return sent;
+    }
+
+    /**
+     * Sends an app message (kind ocs-relay) from Spring: to every page in the room when toIdentity is
+     * null, else to each connection of that person. Galène marks it privileged, as only an operator's
+     * messages are, so a page can tell it came from Spring. True when sent, false when Spring isn't in the room.
+     */
+    synchronized boolean userMessage(String kind, Object value, String toIdentity) {
+        if (!isSynced()) {
+            return false;
+        }
+        if (toIdentity == null) {
+            return sendUserMessage(kind, value, "");
+        }
+        boolean sent = true;
+        for (Map.Entry<String, String> connection : connections.entrySet()) {
+            if (connection.getValue().equals(toIdentity)) {
+                sent &= sendUserMessage(kind, value, connection.getKey());
+            }
+        }
+        return sent;
     }
 
     /** Spring leaves the room: nobody is in it, or the call ended. The listener hears nothing. */
@@ -207,6 +243,9 @@ final class GaleneModerator {
             case "join" -> {
                 joined = true;
                 username = message.path("username").asText(GaleneTokens.MODERATOR);
+                // What the room already holds (Spring set it before it reconnected): deleted when not sent again.
+                message.path("data").fieldNames().forEachRemaining(published::add);
+                published.remove("sync");
                 // Galène queues the whole room for a new client right after "joined", and answers a
                 // setdata with "joined" (change) after whatever is already queued. A setdata that
                 // sets nothing (a null deletes its key) so marks the end of the room's list.
@@ -275,6 +314,18 @@ final class GaleneModerator {
     private boolean setData(Map<String, Object> value) {
         return send(Map.of("type", "groupaction", "kind", "setdata", "source", id, "username", username,
                 "value", value));
+    }
+
+    private boolean sendUserMessage(String kind, Object value, String dest) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "usermessage");
+        message.put("kind", kind);
+        message.put("source", id);
+        message.put("username", username);
+        message.put("dest", dest);
+        message.put("noecho", true);
+        message.put("value", value);
+        return send(message);
     }
 
     private boolean sendKick(String connection, String reason) {

@@ -167,7 +167,7 @@ class GaleneModeratorsTest {
         moderators.ready("room-a");
 
         assertTrue(moderators.kick("room-a", "ident-ada", "PAUSED"));
-        assertTrue(moderators.publish("room-a", Map.of("ident-ada", Map.of("name", "Ada L"))));
+        assertTrue(moderators.publish("room-a", Map.of("people", Map.of("ident-ada", Map.of("name", "Ada L")))));
 
         assertEquals("PAUSED", galene.lastSocket().ofType("useraction").get(0).path("value").asText());
         assertEquals("Ada L", galene.lastSocket().last().path("value").path("people").path("ident-ada").path("name").asText());

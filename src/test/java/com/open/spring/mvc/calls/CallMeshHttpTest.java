@@ -204,7 +204,7 @@ class CallMeshHttpTest {
 
         assertEquals(CallState.LIVE, store.room(id).getState());
         assertTrue(store.presence.isPresent(room(), CallTestStore.identityOf("ada")));
-        assertEquals(List.of("people"), typesTo(first));
+        assertEquals(List.of("people", "room"), typesTo(first));
 
         String response = mesh("join", niko, "{\"token\":\"" + token(niko) + "\"}")
                 .andExpect(status().isOk())
@@ -222,11 +222,38 @@ class CallMeshHttpTest {
         assertEquals(second, arrived.get("connection").asText());
         assertEquals(CallTestStore.identityOf("niko"), arrived.get("identity").asText());
         // The room's people reached the first page with both of them in it.
-        JsonNode people = toFirst.get(toFirst.size() - 2);
+        JsonNode people = toFirst.get(toFirst.size() - 3);
         assertEquals("people", people.get("type").asText());
         assertTrue(people.get("people").has(CallTestStore.identityOf("niko")));
         mvc.perform(fromPages(get("/api/calls/" + id)).principal(ada))
                 .andExpect(jsonPath("$.participantCount").value(2));
+    }
+
+    @Test
+    void thePeopleFrameHoldsOnlyPeopleAndTheRoomFrameTheWholeEnvelope() throws Exception {
+        Page first = join(ada);
+        join(niko);
+
+        List<JsonNode> frames = framesTo(first);
+        JsonNode people = frames.stream().filter(frame -> frame.get("type").asText().equals("people")).reduce((a, b) -> b).get();
+        JsonNode room = frames.stream().filter(frame -> frame.get("type").asText().equals("room")).reduce((a, b) -> b).get();
+        assertTrue(people.get("people").has(CallTestStore.identityOf("ada")));
+        assertFalse(people.get("people").has("seq"), "the people frame is the envelope's people, as MeshRoom reads it");
+        assertEquals(1, room.get("room").get("v").asInt());
+        assertTrue(room.get("room").get("seq").asLong() >= 2);
+        assertTrue(room.get("room").get("people").has(CallTestStore.identityOf("niko")));
+        assertTrue(room.get("room").has("display"));
+    }
+
+    @Test
+    void aJoinAnswersWithTheRoomsEnvelope() throws Exception {
+        join(ada);
+
+        mesh("join", niko, "{\"token\":\"" + token(niko) + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.v").value(1))
+                .andExpect(jsonPath("$.room.people." + CallTestStore.identityOf("ada") + ".name").value("ada"))
+                .andExpect(jsonPath("$.room.display.max").value(4));
     }
 
     @Test
@@ -317,7 +344,7 @@ class CallMeshHttpTest {
         mesh("leave", niko, connectionBody(second)).andExpect(status().isNoContent());
         store.scheduler.runDue();
 
-        assertEquals("peer-left", typesTo(first).get(typesTo(first).size() - 2));
+        assertEquals("peer-left", typesTo(first).get(typesTo(first).size() - 3));
         assertFalse(store.presence.isPresent(room(), CallTestStore.identityOf("niko")));
         mesh("leave", ada, connectionBody(first)).andExpect(status().isNoContent());
         store.scheduler.runDue();

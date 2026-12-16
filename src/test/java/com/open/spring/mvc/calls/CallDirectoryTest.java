@@ -22,8 +22,9 @@ import org.mockito.ArgumentCaptor;
 import com.open.spring.mvc.person.Person;
 
 /**
- * The room's people, which Spring hands every page through Galène: names, the roles the rules name,
- * and who a moderator paused. Galène names a person only by their identity.
+ * The room's people, the envelope's people key, which Spring hands every page through Galène: names, the
+ * roles the rules name, who a moderator paused, whose screen is on the display, who is a supervisor, and
+ * which entries are services or share-only. Galène names a person only by their identity.
  */
 class CallDirectoryTest {
 
@@ -45,9 +46,22 @@ class CallDirectoryTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> published() {
-        ArgumentCaptor<Map<String, Object>> people = ArgumentCaptor.forClass(Map.class);
-        verify(store.galene, atLeastOnce()).publish(eq(ROOM), people.capture());
-        return people.getValue();
+        ArgumentCaptor<Map<String, Object>> envelope = ArgumentCaptor.forClass(Map.class);
+        verify(store.galene, atLeastOnce()).publish(eq(ROOM), envelope.capture());
+        return (Map<String, Object>) envelope.getValue().get("people");
+    }
+
+    private static Map<String, Object> entry(String name, List<String> roles, boolean paused, boolean onDisplay,
+            boolean supervisor) {
+        Map<String, Object> entry = new java.util.LinkedHashMap<>();
+        entry.put("name", name);
+        entry.put("roles", roles);
+        entry.put("paused", paused);
+        entry.put("onDisplay", onDisplay);
+        entry.put("supervisor", supervisor);
+        entry.put("service", null);
+        entry.put("shareOnly", false);
+        return entry;
     }
 
     @Test
@@ -60,9 +74,9 @@ class CallDirectoryTest {
 
         Map<String, Object> people = published();
         assertEquals(2, people.size());
-        assertEquals(Map.of("name", "Ada Lovelace", "roles", List.of("ROLE_STUDENT"), "paused", false, "onDisplay", false),
+        assertEquals(entry("Ada Lovelace", List.of("ROLE_STUDENT"), false, false, false),
                 people.get(CallTestStore.identityOf("ada")));
-        assertEquals(Map.of("name", "Mr. Mortensen", "roles", List.of("ROLE_TEACHER"), "paused", false, "onDisplay", false),
+        assertEquals(entry("Mr. Mortensen", List.of("ROLE_TEACHER"), false, false, true),
                 people.get(CallTestStore.identityOf("mort")));
     }
 
@@ -73,7 +87,7 @@ class CallDirectoryTest {
 
         store.directory.publish(ROOM);
 
-        assertEquals(Map.of("name", "Niko", "roles", List.of("ROLE_STUDENT"), "paused", true, "onDisplay", false),
+        assertEquals(entry("Niko", List.of("ROLE_STUDENT"), true, false, false),
                 published().get(CallTestStore.identityOf("niko")));
     }
 
@@ -92,26 +106,44 @@ class CallDirectoryTest {
 
         store.directory.publish(ROOM);
 
-        assertEquals(Set.of("name", "roles", "paused", "onDisplay"), ((Map<?, ?>) published().get(CallTestStore.identityOf("ada"))).keySet());
+        assertEquals(Set.of("name", "roles", "paused", "onDisplay", "supervisor", "service", "shareOnly"),
+                ((Map<?, ?>) published().get(CallTestStore.identityOf("ada"))).keySet());
     }
 
     @Test
-    void theShareAModeratorPutOnTheDisplayIsMarked() {
+    void onlyAScreenItsPresenterAllowedIsMarkedAsOnTheDisplay() {
         store.presence.joined(ROOM, "c1", participant("ada", "ROLE_STUDENT"));
         store.presence.joined(ROOM, "c2", participant("niko", "ROLE_STUDENT"));
-        store.presence.showIfPresent(ROOM, CallTestStore.identityOf("niko"));
+        store.presence.show(ROOM, CallTestStore.identityOf("ada"), false, 4);
+        store.presence.show(ROOM, CallTestStore.identityOf("niko"), false, 4);
+        store.presence.allow(ROOM, CallTestStore.identityOf("niko"));
 
         store.directory.publish(ROOM);
 
         Map<String, Object> people = published();
-        assertEquals(false, ((Map<?, ?>) people.get(CallTestStore.identityOf("ada"))).get("onDisplay"));
+        assertEquals(false, ((Map<?, ?>) people.get(CallTestStore.identityOf("ada"))).get("onDisplay"), "asked only");
         assertEquals(true, ((Map<?, ?>) people.get(CallTestStore.identityOf("niko"))).get("onDisplay"));
+    }
+
+    @Test
+    void aServiceIsListedWithItsKindAndNeverAsAPerson() {
+        store.presence.joined(ROOM, "c3", participant("mort", "ROLE_TEACHER"));
+        store.presence.rememberService("id-bot", new CallPresence.Service("caption-bot", "Captions"));
+        store.presence.observerJoined(ROOM, "b1", "id-bot");
+
+        store.directory.publish(ROOM);
+
+        Map<?, ?> bot = (Map<?, ?>) published().get("id-bot");
+        assertEquals("caption-bot", bot.get("service"));
+        assertEquals("Captions", bot.get("name"));
+        assertEquals(false, bot.get("supervisor"));
+        assertEquals(List.of(), bot.get("roles"));
     }
 
     @Test
     void aListBuiltBeforeAChangeNeverGoesOutAfterTheListBuiltAfterIt() throws Exception {
         store.presence.joined(ROOM, "c1", participant("ada", "ROLE_STUDENT"));
-        store.presence.showIfPresent(ROOM, CallTestStore.identityOf("ada"));
+        store.presence.show(ROOM, CallTestStore.identityOf("ada"), true, 4);
         // The first list stops while it looks up Ada's name, as a slow database would.
         Person ada = store.people.findByUid("ada");
         AtomicBoolean first = new AtomicBoolean(true);

@@ -13,27 +13,40 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.open.spring.mvc.calls.kit.CallKit;
+import com.open.spring.mvc.calls.kit.CallPassGuard;
+import com.open.spring.mvc.calls.lifecycle.CallLifecycle;
+
 /**
  * What a change in a call's room means, as what carries its video (CallMedia: GaleneModerators or MeshRelay) hears
- * it: presence, attendance and the room's state, the group chat's notice, the room's people
- * (CallDirectory), and then the safety rules (CallSupervisor, on its own thread). A call's start
- * and end are recorded in its chat (CallRecords). Each new
+ * it: presence, attendance and the room's state, the group chat's notice, the room's envelope
+ * (CallDirectory), the lifecycle events (CallLifecycle), and then the safety rules (CallSupervisor, on
+ * its own thread). A call's start and end are recorded in its chat (CallRecords). Each new
  * connection is checked first. Someone Spring gave no pass to is sent out to ask for one (REJOIN);
- * someone removed, paused, or whom the rules would make wait is sent out with that reason, so a
+ * someone removed, paused, or whom the rules (CallRules) would make wait is sent out with that reason, so a
  * pass reused after things changed gets nobody in. A call ends a short while after its last person
  * leaves, so reloading the page doesn't end it. Rooms Spring didn't make are ignored. Attendance is a
- * record, not part of the rules: when it can't be written, the room carries on. A room display
- * (CallTokenService.displayFor) only watches: it is never counted, recorded, listed or checked, so
- * a classroom TV signed in as a teacher never stands in for the teacher.
+ * record, not part of the rules: when it can't be written, the room carries on.
+ * <p>
+ * A pass that isn't a person's (a room display, a watcher, a service identity) is never counted,
+ * recorded or checked as a person, so a classroom TV signed in as a teacher never stands in for the
+ * teacher. Every pass guard (CallPassGuard) must still admit it, so an unpaired TV's pass gets nobody in,
+ * and a service identity gets in only while a supervisor is connected. The room's screen subgroup
+ * (CallScreenGroup) admits only devices, the presenters whose screen is allowed on the display, and
+ * services while a supervisor is in the call.
  */
 @Service
 public class CallConnectionService implements GaleneEvents {
 
     /** How long an empty room stays live, so someone reloading the page doesn't end the call. */
-    static final Duration FINISH_AFTER = Duration.ofSeconds(10);
+    public static final Duration FINISH_AFTER = Duration.ofSeconds(10);
 
     static final String REJOIN = "REJOIN";
     static final String PAUSED = "PAUSED";
+    /** Why a device's pass that no longer holds (a TV unpaired or moved) is sent out. */
+    public static final String UNPAIRED = "UNPAIRED";
+    /** Why a person whose screen isn't allowed on the display is sent out of the screen subgroup. */
+    public static final String NOT_ON_DISPLAY = "NOT_ON_DISPLAY";
 
     private static final Logger logger = LoggerFactory.getLogger(CallConnectionService.class);
 
@@ -44,14 +57,17 @@ public class CallConnectionService implements GaleneEvents {
     private final CallDirectory directory;
     private final CallMedia moderators;
     private final CallEvents events;
-    private final CallPolicySettings policy;
     private final CallsProperties properties;
     private final CallScheduler scheduler;
     private final CallRecords records;
+    private final CallRules rules;
+    private final CallKit kit;
+    private final CallLifecycle lifecycle;
 
     public CallConnectionService(CallRoomJpaRepository rooms, CallPresence presence, CallAttendanceService attendance,
             CallSupervisor supervisor, CallDirectory directory, CallMedia moderators, CallEvents events,
-            CallPolicySettings policy, CallsProperties properties, CallScheduler scheduler, CallRecords records) {
+            CallsProperties properties, CallScheduler scheduler, CallRecords records, CallRules rules, CallKit kit,
+            CallLifecycle lifecycle) {
         this.rooms = rooms;
         this.presence = presence;
         this.attendance = attendance;
@@ -59,10 +75,12 @@ public class CallConnectionService implements GaleneEvents {
         this.directory = directory;
         this.moderators = moderators;
         this.events = events;
-        this.policy = policy;
         this.properties = properties;
         this.scheduler = scheduler;
         this.records = records;
+        this.rules = rules;
+        this.kit = kit;
+        this.lifecycle = lifecycle;
     }
 
     /**
@@ -72,28 +90,46 @@ public class CallConnectionService implements GaleneEvents {
     @Override
     @Transactional
     public void synced(String roomName, Map<String, String> connections) {
+        if (CallScreenGroup.isScreen(roomName)) {
+            screenSynced(CallScreenGroup.roomOf(roomName), connections);
+            return;
+        }
         Optional<CallRoomEntity> found = rooms.findByRoomName(roomName);
         if (found.isEmpty()) {
             return;
         }
         CallRoomEntity room = found.get();
         Map<String, CallParticipant> known = presence.connections(roomName);
+        Map<String, String> observers = presence.observers(roomName);
         boolean changed = false;
+        boolean devicesChanged = false;
         for (Map.Entry<String, CallParticipant> was : known.entrySet()) {
             if (!was.getValue().identity().equals(connections.get(was.getKey()))) {
                 changed |= depart(room, was.getKey(), was.getValue().identity());
             }
         }
+        for (Map.Entry<String, String> was : observers.entrySet()) {
+            if (!was.getValue().equals(connections.get(was.getKey()))) {
+                devicesChanged |= presence.observerLeft(roomName, was.getKey()) != null;
+            }
+        }
         for (Map.Entry<String, String> now : connections.entrySet()) {
             CallParticipant was = known.get(now.getKey());
-            if (was == null || !was.identity().equals(now.getValue())) {
+            String wasObserver = observers.get(now.getKey());
+            boolean same = (was != null && was.identity().equals(now.getValue())) || now.getValue().equals(wasObserver);
+            if (same) {
+                continue;
+            }
+            if (presence.isDevice(now.getValue())) {
+                devicesChanged |= deviceArrive(roomName, now.getKey(), now.getValue());
+            } else {
                 changed |= arrive(room, now.getKey(), now.getValue());
             }
         }
         if (changed) {
             announce(room);
-        } else if (!presence.present(roomName).isEmpty()) {
-            directory.publish(roomName); // a Galène that restarted has lost the room's list
+        } else if (devicesChanged || !presence.present(roomName).isEmpty()) {
+            directory.publish(roomName); // a Galène that restarted has lost the room's envelope
         } else if (room.getState() == CallState.LIVE) {
             scheduleFinish(roomName); // live when Spring restarted, and nobody is there now
         }
@@ -102,8 +138,19 @@ public class CallConnectionService implements GaleneEvents {
     @Override
     @Transactional
     public void joined(String roomName, String connection, String identity) {
+        if (CallScreenGroup.isScreen(roomName)) {
+            String room = CallScreenGroup.roomOf(roomName);
+            if (screenArrive(room, connection, identity)) {
+                directory.publish(room);
+            }
+            return;
+        }
         rooms.findByRoomName(roomName).ifPresent(room -> {
-            if (arrive(room, connection, identity)) {
+            if (presence.isDevice(identity)) {
+                if (deviceArrive(roomName, connection, identity)) {
+                    directory.publish(roomName); // not a person: no count, no chat notice, no rules to run
+                }
+            } else if (arrive(room, connection, identity)) {
                 announce(room);
             }
         });
@@ -112,21 +159,31 @@ public class CallConnectionService implements GaleneEvents {
     @Override
     @Transactional
     public void left(String roomName, String connection, String identity) {
+        if (CallScreenGroup.isScreen(roomName)) {
+            String room = CallScreenGroup.roomOf(roomName);
+            if (presence.screenLeft(room, connection) != null) {
+                directory.publish(room);
+            }
+            return;
+        }
         rooms.findByRoomName(roomName).ifPresent(room -> {
-            if (depart(room, connection, identity)) {
+            if (presence.observerLeft(roomName, connection) != null) {
+                directory.publish(roomName);
+            } else if (depart(room, connection, identity)) {
                 announce(room);
             }
         });
     }
 
-    /** A moderator ended the call: its people, holds and attendance end with it. */
+    /** A moderator ended the call: its people, holds, display list and attendance end with it. */
     @Transactional
     public void finished(CallRoomEntity room) {
         presence.clear(room.getRoomName());
         endCall(room);
     }
 
-    // What ending a call does once its people are cleared: holds, attendance, the room's state, the chat's notice and its record.
+    // What ending a call does once its people are cleared: holds, attendance, the room's state, the chat's notice,
+    // its record and the CallEnded event.
     private void endCall(CallRoomEntity room) {
         String roomName = room.getRoomName();
         supervisor.forget(roomName);
@@ -137,6 +194,7 @@ public class CallConnectionService implements GaleneEvents {
             rooms.save(room);
             events.ended(room);
             records.ended(room);
+            lifecycle.ended(room);
         }
     }
 
@@ -153,21 +211,19 @@ public class CallConnectionService implements GaleneEvents {
         }
     }
 
-    // A new connection: true when it counts as in the room, false when Spring sent it out or it is a display.
+    // A person's new connection: true when it counts as in the room, false when Spring sent it out.
     private boolean arrive(CallRoomEntity room, String connection, String identity) {
-        if (presence.isDisplay(identity)) {
-            return false; // it only watches: the call, its people and its rules stay as they were
-        }
         String roomName = room.getRoomName();
         CallParticipant who = presence.holderOf(identity);
         if (who == null) {
             who = recordedParticipant(room, identity); // in the room before Spring restarted
         }
-        String refusal = refusal(roomName, identity, who);
+        String refusal = refusal(room, identity, who);
         if (refusal != null) {
             moderators.kickConnection(roomName, connection, refusal);
             return false;
         }
+        boolean firstConnection = !presence.isPresent(roomName, identity);
         presence.joined(roomName, connection, who);
         CallParticipant joining = who;
         record(() -> attendance.joined(room, joining), roomName);
@@ -177,7 +233,85 @@ public class CallConnectionService implements GaleneEvents {
             room.setEndedAt(null);
             rooms.save(room);
             records.started(room, joining);
+            lifecycle.started(room, joining);
         }
+        if (firstConnection) {
+            lifecycle.joined(room, joining);
+        }
+        return true;
+    }
+
+    // A display, watcher or service in the call's own group: never a person, admitted by the guards and, for a
+    // service, only while a supervisor is connected.
+    private boolean deviceArrive(String roomName, String connection, String identity) {
+        String refusal = deviceRefusal(roomName, identity);
+        if (refusal != null) {
+            moderators.kickConnection(roomName, connection, refusal);
+            return false;
+        }
+        presence.observerJoined(roomName, connection, identity);
+        return true;
+    }
+
+    private String deviceRefusal(String roomName, String identity) {
+        if (!guardsAdmit(identity, roomName)) {
+            return UNPAIRED;
+        }
+        if (presence.serviceOf(identity) != null && !rules.hasSupervisor(roomName)) {
+            return CallSupervisor.WAITING_FOR_SUPERVISOR;
+        }
+        return null;
+    }
+
+    private boolean guardsAdmit(String identity, String roomName) {
+        for (CallPassGuard guard : kit.passGuards()) {
+            try {
+                if (!guard.admits(identity, roomName)) {
+                    return false;
+                }
+            } catch (RuntimeException e) {
+                logger.warn("A call pass guard failed, so it refused a pass in room {}: {}", roomName, e.getMessage());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---- the screen subgroup ----
+
+    private void screenSynced(String room, Map<String, String> connections) {
+        Map<String, String> known = presence.screenConnections(room);
+        boolean changed = false;
+        for (Map.Entry<String, String> was : known.entrySet()) {
+            if (!was.getValue().equals(connections.get(was.getKey()))) {
+                changed |= presence.screenLeft(room, was.getKey()) != null;
+            }
+        }
+        for (Map.Entry<String, String> now : connections.entrySet()) {
+            if (!now.getValue().equals(known.get(now.getKey()))) {
+                changed |= screenArrive(room, now.getKey(), now.getValue());
+            }
+        }
+        if (changed) {
+            directory.publish(room);
+        }
+    }
+
+    // Someone connecting to the screen subgroup: a device the guards admit, a presenter whose screen is allowed,
+    // or a service while a supervisor is in the call. Anyone else is sent out.
+    private boolean screenArrive(String room, String connection, String identity) {
+        String screenRoom = CallScreenGroup.of(room);
+        String refusal;
+        if (presence.isDevice(identity)) {
+            refusal = deviceRefusal(room, identity);
+        } else {
+            refusal = presence.isOnDisplay(room, identity) ? null : NOT_ON_DISPLAY;
+        }
+        if (refusal != null) {
+            moderators.kickConnection(screenRoom, connection, refusal);
+            return false;
+        }
+        presence.screenJoined(room, connection, identity);
         return true;
     }
 
@@ -201,25 +335,35 @@ public class CallConnectionService implements GaleneEvents {
     }
 
     // Why this connection may not be in the room, or null when it may.
-    private String refusal(String roomName, String identity, CallParticipant who) {
+    private String refusal(CallRoomEntity room, String identity, CallParticipant who) {
         if (who == null) {
             return REJOIN;
         }
-        if (supervisor.isHeld(roomName, identity)) {
+        if (supervisor.isHeld(room.getRoomName(), identity)) {
             return PAUSED;
         }
-        CallDecision decision = CallPolicy.decide(policy, presence.present(roomName), who, presence.removed(roomName));
+        CallDecision decision = rules.decide(room, who);
         return decision.outcome() == CallDecision.Outcome.ALLOW ? null : decision.reason();
     }
 
-    // A connection that ended: true when it was counted, so something changed.
+    // A connection that ended: true when it was counted, so something changed. A person's last connection
+    // takes their screen off the display (which clears their Allow) and lowers their hand.
     private boolean depart(CallRoomEntity room, String connection, String identity) {
         String roomName = room.getRoomName();
+        CallParticipant who = presence.connections(roomName).get(connection);
         if (!presence.left(roomName, connection)) {
             return false;
         }
         if (!presence.isPresent(roomName, identity)) {
             record(() -> attendance.left(room, identity), roomName);
+            presence.lowerHand(roomName, identity);
+            if (presence.hide(roomName, identity)) {
+                moderators.kick(CallScreenGroup.of(roomName), identity, "LEFT");
+            }
+            if (who != null) {
+                lifecycle.left(room, who, (int) presence.present(roomName).stream()
+                        .filter(participant -> rules.isSupervisor(participant)).count());
+            }
         }
         return true;
     }

@@ -45,6 +45,9 @@ public class GaleneModerators implements GaleneModerator.Listener, CallMedia {
         void connect(String endpoint, GaleneModerator moderator);
     }
 
+    /** The kind of the usermessages a relay post goes out as. */
+    public static final String RELAY_KIND = "ocs-relay";
+
     static final Duration READY_TIMEOUT = Duration.ofSeconds(5);
     static final Duration RECONNECT_AFTER = Duration.ofSeconds(3);
     static final int RECONNECT_TRIES = 20;
@@ -116,17 +119,43 @@ public class GaleneModerators implements GaleneModerator.Listener, CallMedia {
         return moderator != null && moderator.kickConnection(connection, reason);
     }
 
-    /** Hands every page in the room Spring's list of its people. False when Spring isn't in the room. */
+    /** Hands every page in the room Spring's room envelope, as Galène's group data. False when Spring isn't in the room. */
     @Override
-    public boolean publish(String room, Map<String, Object> people) {
+    public boolean publish(String room, Map<String, Object> envelope) {
         GaleneModerator moderator = moderatorOf(room);
-        return moderator != null && moderator.publish(people);
+        return moderator != null && moderator.publish(envelope);
     }
 
-    /** Ends the call: everyone in the room is sent out with ENDED, then Spring leaves it. */
+    /**
+     * Sends an app message as a privileged usermessage of kind ocs-relay, into the room and, with
+     * screenToo, into its screen subgroup when Spring is connected there (a TV is watching). False when
+     * Spring isn't in the room.
+     */
+    @Override
+    public boolean relay(String room, Map<String, Object> message, String toIdentity, boolean screenToo) {
+        GaleneModerator moderator = moderatorOf(room);
+        boolean sent = moderator != null && moderator.userMessage(RELAY_KIND, message, toIdentity);
+        if (screenToo) {
+            GaleneModerator screen = moderatorOf(CallScreenGroup.of(room));
+            if (screen != null) {
+                screen.userMessage(RELAY_KIND, message, toIdentity);
+            }
+        }
+        return sent;
+    }
+
+    /**
+     * Ends the call: everyone in the room is sent out with ENDED, then Spring leaves it; its screen
+     * subgroup, if Spring is connected there, is emptied the same way.
+     */
     @Override
     public void end(String room) {
         await(connect(room, false));
+        endConnected(room);
+        endConnected(CallScreenGroup.of(room));
+    }
+
+    private void endConnected(String room) {
         GaleneModerator moderator;
         synchronized (this) {
             Room entry = rooms.remove(room);

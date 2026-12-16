@@ -394,8 +394,15 @@ class CallConnectionServiceTest {
         assertTrue(store.presence.present(roomName).isEmpty());
         assertTrue(store.attendanceRows().isEmpty());
         assertEquals(CallState.IDLE, room.getState());
-        verify(store.galene, never()).publish(anyString(), any());
+        assertTrue(publishedPeople().isEmpty(), "the envelope goes out for its destinations, with nobody in people");
         verifyNoInteractions(store.messaging);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> publishedPeople() {
+        org.mockito.ArgumentCaptor<Map<String, Object>> sent = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(store.galene, org.mockito.Mockito.atLeastOnce()).publish(eq(roomName), sent.capture());
+        return (Map<String, Object>) sent.getValue().get("people");
     }
 
     @Test
@@ -434,7 +441,7 @@ class CallConnectionServiceTest {
         store.connections.left(roomName, "c-tv", display);
         store.scheduler.runDue();
 
-        verify(store.galene, never()).publish(anyString(), any());
+        assertEquals(java.util.Set.of(ada.identity()), publishedPeople().keySet());
         verifyNoInteractions(store.messaging);
         assertTrue(present(ada));
         assertEquals(CallState.LIVE, room.getState());

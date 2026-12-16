@@ -243,18 +243,66 @@ class GaleneModeratorTest {
     }
 
     @Test
-    void publishesThePeopleAsTheRoomsGroupData() {
+    void publishesTheRoomEnvelopeAsTheRoomsGroupData() {
         joinWith("c1=ident-ada");
         Map<String, Object> people = new LinkedHashMap<>();
         people.put("ident-ada", Map.of("name", "Ada L", "roles", List.of("ROLE_TEACHER"), "paused", false));
 
-        assertTrue(moderator.publish(people));
+        assertTrue(moderator.publish(Map.of("v", 1, "seq", 3, "people", people)));
 
         JsonNode setdata = socket.last();
         assertEquals("groupaction", setdata.path("type").asText());
         assertEquals("setdata", setdata.path("kind").asText());
+        assertEquals(3, setdata.path("value").path("seq").asInt());
         assertEquals("Ada L", setdata.path("value").path("people").path("ident-ada").path("name").asText());
         assertEquals("ROLE_TEACHER", setdata.path("value").path("people").path("ident-ada").path("roles").get(0).asText());
+    }
+
+    @Test
+    void aSectionLeftOutOfTheNextEnvelopeIsDeletedFromTheGroupData() {
+        joinWith();
+        moderator.publish(Map.of("v", 1, "seq", 1, "people", Map.of(), "stage", Map.of("current", 0)));
+
+        moderator.publish(Map.of("v", 1, "seq", 2, "people", Map.of()));
+
+        JsonNode value = socket.last().path("value");
+        assertTrue(value.has("stage"), "Galène merges group data, so a key it should drop is sent as null");
+        assertTrue(value.path("stage").isNull());
+        assertEquals(2, value.path("seq").asInt());
+    }
+
+    @Test
+    void groupDataLeftFromBeforeSpringReconnectedIsDeletedByTheFirstEnvelope() {
+        server("{'type':'handshake','version':['2']}");
+        server("{'type':'joined','kind':'join','group':'ocs/room-uuid','username':'spring','permissions':['op'],"
+                + "'data':{'v':1,'seq':9,'agenda':{'step':2}}}");
+        server("{'type':'joined','kind':'change','group':'ocs/room-uuid','username':'spring','permissions':['op']}");
+
+        moderator.publish(Map.of("v", 1, "seq", 1, "people", Map.of()));
+
+        assertTrue(socket.last().path("value").path("agenda").isNull());
+    }
+
+    @Test
+    void aRelayPostGoesToTheWholeRoomOrToEachConnectionOfOnePerson() {
+        joinWith("c1=ident-ada", "c2=ident-niko", "c3=ident-ada");
+
+        assertTrue(moderator.userMessage("ocs-relay", Map.of("channel", "pointer"), null));
+        JsonNode toAll = socket.last();
+        assertEquals("usermessage", toAll.path("type").asText());
+        assertEquals("ocs-relay", toAll.path("kind").asText());
+        assertEquals("", toAll.path("dest").asText(), "an empty dest is the whole group on Galène 1.2.2");
+        assertEquals(moderator.id(), toAll.path("source").asText());
+        assertEquals("pointer", toAll.path("value").path("channel").asText());
+
+        assertTrue(moderator.userMessage("ocs-relay", Map.of("channel", "code"), "ident-ada"));
+        assertEquals(List.of("c1", "c3"), socket.ofType("usermessage").stream().skip(1)
+                .map(message -> message.path("dest").asText()).toList());
+    }
+
+    @Test
+    void aRelayPostFailsBeforeTheRosterIsKnown() {
+        assertFalse(moderator.userMessage("ocs-relay", Map.of(), null));
     }
 
     @Test

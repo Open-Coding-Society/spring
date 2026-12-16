@@ -46,40 +46,49 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "calls", name = "media", havingValue = "mesh", matchIfMissing = true)
 public class MeshRelay implements CallMedia {
 
-    static final String TOPIC = "/topic/call-mesh/";
+    public static final String TOPIC = "/topic/call-mesh/";
     /** The largest offer, answer or candidate Spring passes on; a real one is a few kilobytes. */
     static final int MAX_SIGNAL_CHARS = 64 * 1024;
 
     private static final Logger logger = LoggerFactory.getLogger(MeshRelay.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** What a join gives the page: its names, who is already there, and the room's people. */
+    /**
+     * What a join gives the page: its names, who is already there, the room's people (the envelope's
+     * people, as before the envelope) and the whole room envelope (CallDirectory), and its heartbeat.
+     */
     public record Joined(String connection, String identity, String inbox, List<Map<String, Object>> peers,
-            Map<String, Object> people, int heartbeatSeconds) {
+            Map<String, Object> people, Map<String, Object> room, int heartbeatSeconds) {
     }
 
     private record Pass(String room, String identity, Instant expires) {
     }
 
-    /** One page (a browser tab) in a call. */
+    /**
+     * One page (a browser tab) in a call. A share-only connection is a person's second one that only
+     * sends their screen: it takes a place of its own toward calls.mesh.max-people, and it ends with them.
+     */
     private static final class Connection {
         final String id;
         final String identity;
         final String inbox;
+        final boolean shareOnly;
         Instant lastSeen;
         Map<String, Object> state = Map.of();
 
-        Connection(String id, String identity, String inbox, Instant lastSeen) {
+        Connection(String id, String identity, String inbox, Instant lastSeen, boolean shareOnly) {
             this.id = id;
             this.identity = identity;
             this.inbox = inbox;
             this.lastSeen = lastSeen;
+            this.shareOnly = shareOnly;
         }
     }
 
     private static final class Room {
         final Map<String, Connection> connections = new LinkedHashMap<>();
         Map<String, Object> people = Map.of();
+        Map<String, Object> envelope = Map.of();
     }
 
     private final CallsProperties properties;
@@ -154,20 +163,70 @@ public class MeshRelay implements CallMedia {
         return true;
     }
 
+    /**
+     * Sends the room envelope as two frames: people (the envelope's people only, which MeshRoom has read
+     * since before the envelope) and room (the whole envelope). A page joining later gets both with its join.
+     */
     @Override
-    public boolean publish(String room, Map<String, Object> people) {
+    public boolean publish(String room, Map<String, Object> envelope) {
+        List<String> inboxes;
+        Map<String, Object> people = peopleOf(envelope);
+        synchronized (this) {
+            Room entry = rooms.get(room);
+            if (entry == null) {
+                return true; // nobody to tell; a page joining later gets the envelope with its join
+            }
+            entry.people = people;
+            entry.envelope = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(envelope));
+            inboxes = entry.connections.values().stream().map(c -> c.inbox).toList();
+        }
+        Map<String, Object> peopleFrame = Map.of("type", "people", "people", people);
+        Map<String, Object> roomFrame = Map.of("type", "room", "room", envelope);
+        inboxes.forEach(inbox -> {
+            deliver(inbox, peopleFrame);
+            deliver(inbox, roomFrame);
+        });
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> peopleOf(Map<String, Object> envelope) {
+        Object people = envelope.get("people");
+        return people instanceof Map<?, ?> map
+                ? java.util.Collections.unmodifiableMap(new LinkedHashMap<>((Map<String, Object>) map))
+                : Map.of();
+    }
+
+    /** An app message (a relay post) as an inbox frame {type: "relay", ...} to everyone in the call, or to one person's connections. */
+    @Override
+    public boolean relay(String room, Map<String, Object> message, String toIdentity, boolean screenToo) {
         List<String> inboxes;
         synchronized (this) {
             Room entry = rooms.get(room);
             if (entry == null) {
-                return true; // nobody to tell; a page joining later gets the list with its join
+                return false;
             }
-            entry.people = Map.copyOf(people);
-            inboxes = entry.connections.values().stream().map(c -> c.inbox).toList();
+            inboxes = entry.connections.values().stream()
+                    .filter(c -> toIdentity == null || c.identity.equals(toIdentity))
+                    .map(c -> c.inbox).toList();
         }
-        Map<String, Object> frame = Map.of("type", "people", "people", people);
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("type", "relay");
+        frame.putAll(message);
         inboxes.forEach(inbox -> deliver(inbox, frame));
         return true;
+    }
+
+    /** The people with a share-only connection in the room. */
+    @Override
+    public synchronized Set<String> shareOnly(String room) {
+        Room entry = rooms.get(room);
+        if (entry == null) {
+            return Set.of();
+        }
+        Set<String> sharing = new LinkedHashSet<>();
+        entry.connections.values().stream().filter(c -> c.shareOnly).forEach(c -> sharing.add(c.identity));
+        return sharing;
     }
 
     @Override
@@ -187,7 +246,7 @@ public class MeshRelay implements CallMedia {
      * when calls.mesh.max-people others are already in the call.
      */
     public synchronized String issuePass(String room, String identity) {
-        checkRoomFor(room, identity);
+        checkRoomFor(room, identity, false);
         Instant now = clock.instant();
         passes.values().removeIf(pass -> !pass.expires().isAfter(now));
         String token = random(32);
@@ -204,6 +263,15 @@ public class MeshRelay implements CallMedia {
      * used, out of date, or someone else's, and ROOM_FULL when the call has no room for one more.
      */
     public Joined join(String room, String identity, String token) {
+        return join(room, identity, token, false);
+    }
+
+    /**
+     * A join, or with shareOnly a person's second connection that only sends their screen: 403
+     * NOT_IN_CALL unless they are already in the call, 409 ALREADY_SHARING when they have one, and
+     * ROOM_FULL when it would pass calls.mesh.max-people, since it takes a place of its own.
+     */
+    public Joined join(String room, String identity, String token, boolean shareOnly) {
         Connection joining;
         synchronized (this) {
             Pass pass = token == null ? null : passes.remove(token);
@@ -211,8 +279,18 @@ public class MeshRelay implements CallMedia {
                     || !pass.expires().isAfter(clock.instant())) {
                 throw new CallException(HttpStatus.FORBIDDEN, "PASS_REJECTED");
             }
-            checkRoomFor(room, identity);
-            joining = new Connection(random(16), identity, random(24), clock.instant());
+            if (shareOnly) {
+                Room entry = rooms.get(room);
+                java.util.Collection<Connection> inRoom = entry == null ? List.of() : entry.connections.values();
+                if (inRoom.stream().noneMatch(c -> c.identity.equals(identity) && !c.shareOnly)) {
+                    throw new CallException(HttpStatus.FORBIDDEN, "NOT_IN_CALL");
+                }
+                if (inRoom.stream().anyMatch(c -> c.identity.equals(identity) && c.shareOnly)) {
+                    throw new CallException(HttpStatus.CONFLICT, "ALREADY_SHARING");
+                }
+            }
+            checkRoomFor(room, identity, shareOnly);
+            joining = new Connection(random(16), identity, random(24), clock.instant(), shareOnly);
             rooms.computeIfAbsent(room, key -> new Room()).connections.put(joining.id, joining);
             startSweeping();
         }
@@ -229,6 +307,7 @@ public class MeshRelay implements CallMedia {
         List<Map<String, Object>> peers = new ArrayList<>();
         List<String> others = new ArrayList<>();
         Map<String, Object> people;
+        Map<String, Object> envelope;
         synchronized (this) {
             Room entry = rooms.get(room);
             if (entry == null || !entry.connections.containsKey(joining.id)) {
@@ -242,12 +321,14 @@ public class MeshRelay implements CallMedia {
                 }
             }
             people = entry.people;
+            envelope = entry.envelope;
         }
         Map<String, Object> arrived = new LinkedHashMap<>();
         arrived.put("type", "peer-joined");
         arrived.putAll(peerView(joining));
         others.forEach(inbox -> deliver(inbox, arrived));
-        return new Joined(joining.id, joining.identity, joining.inbox, peers, people, properties.getMesh().getHeartbeatSeconds());
+        return new Joined(joining.id, joining.identity, joining.inbox, peers, people, envelope,
+                properties.getMesh().getHeartbeatSeconds());
     }
 
     /** The page's inbox answers, so it knows its subscription works before it calls anyone. */
@@ -370,8 +451,20 @@ public class MeshRelay implements CallMedia {
 
     private void departed(String room, Connection gone) {
         List<String> others;
+        List<Connection> sharing = new ArrayList<>();
         synchronized (this) {
             Room entry = rooms.get(room);
+            if (entry != null && !gone.shareOnly
+                    && entry.connections.values().stream().noneMatch(c -> c.identity.equals(gone.identity) && !c.shareOnly)) {
+                // Their last own connection left, so the screen they shared alongside it ends too.
+                entry.connections.values().removeIf(c -> {
+                    boolean theirs = c.identity.equals(gone.identity) && c.shareOnly;
+                    if (theirs) {
+                        sharing.add(c);
+                    }
+                    return theirs;
+                });
+            }
             others = entry == null ? List.of() : entry.connections.values().stream().map(c -> c.inbox).toList();
             if (entry != null && entry.connections.isEmpty()) {
                 rooms.remove(room);
@@ -381,6 +474,10 @@ public class MeshRelay implements CallMedia {
         others.forEach(inbox -> deliver(inbox, frame));
         // Galène tells Spring of a leave after the fact, off the thread that caused it; so does this.
         scheduler.schedule(() -> report(() -> events.get().left(room, gone.id, gone.identity), room), Duration.ZERO);
+        sharing.forEach(share -> {
+            deliver(share.inbox, Map.of("type", "kicked", "reason", "LEFT"));
+            departed(room, share);
+        });
     }
 
     // The caller's own connection in this room, marked as heard from now; 404 NOT_IN_CALL otherwise.
@@ -394,15 +491,24 @@ public class MeshRelay implements CallMedia {
         return self;
     }
 
-    // 403 ROOM_FULL when max-people others are already in the call; someone already in it (another tab) always fits.
-    private void checkRoomFor(String room, String identity) {
+    // 403 ROOM_FULL when the call has no place left: each person takes one, and each share-only
+    // connection one more. Someone already in it opening another tab always fits.
+    private void checkRoomFor(String room, String identity, boolean shareOnly) {
         Room entry = rooms.get(room);
         if (entry == null) {
             return;
         }
-        Set<String> others = new LinkedHashSet<>();
-        entry.connections.values().forEach(c -> others.add(c.identity));
-        if (!others.contains(identity) && others.size() >= Math.max(2, properties.getMesh().getMaxPeople())) {
+        Set<String> people = new LinkedHashSet<>();
+        long shares = 0;
+        for (Connection c : entry.connections.values()) {
+            if (c.shareOnly) {
+                shares++;
+            } else {
+                people.add(c.identity);
+            }
+        }
+        boolean needsPlace = shareOnly || !people.contains(identity);
+        if (needsPlace && people.size() + shares >= Math.max(2, properties.getMesh().getMaxPeople())) {
             throw new CallException(HttpStatus.FORBIDDEN, "ROOM_FULL");
         }
     }
@@ -451,6 +557,7 @@ public class MeshRelay implements CallMedia {
         view.put("connection", c.id);
         view.put("identity", c.identity);
         view.put("state", c.state);
+        view.put("shareOnly", c.shareOnly);
         return view;
     }
 
