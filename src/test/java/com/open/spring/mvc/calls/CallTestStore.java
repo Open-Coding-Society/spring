@@ -1,6 +1,7 @@
 package com.open.spring.mvc.calls;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -30,6 +31,10 @@ import com.open.spring.mvc.calls.kit.CallKit;
 import com.open.spring.mvc.calls.kit.CallServiceIdentities;
 import com.open.spring.mvc.calls.lifecycle.CallLifecycle;
 import com.open.spring.mvc.calls.mentors.MentorCallAccess;
+import com.open.spring.mvc.calls.relay.CallHandChannel;
+import com.open.spring.mvc.calls.relay.CallRelayRestController;
+import com.open.spring.mvc.calls.relay.CallRelayService;
+import com.open.spring.mvc.calls.security.CallRateLimits;
 import com.open.spring.mvc.directmessages.DirectMessageConversation;
 import com.open.spring.mvc.directmessages.DirectMessageConversationJpaRepository;
 import com.open.spring.mvc.directmessages.DirectMessageService;
@@ -95,6 +100,8 @@ public final class CallTestStore {
     public final CallLifecycle lifecycle;
     public final CallServiceIdentities services;
     public final CallDisplayService display;
+    public final CallRateLimits limits = new CallRateLimits(scheduler.clock);
+    public final CallRelayService relay;
     /** The application events the call services published, in order (the lifecycle events). */
     private final List<Object> published = new ArrayList<>();
     // The records' writes, held until writeRecords() runs them, as their own thread would.
@@ -209,6 +216,7 @@ public final class CallTestStore {
             when(galene.kick(anyString(), anyString(), anyString())).thenReturn(true);
             when(galene.kickConnection(anyString(), anyString(), anyString())).thenReturn(true);
             when(galene.publish(anyString(), any())).thenReturn(true);
+            when(galene.relay(anyString(), any(), any(), anyBoolean())).thenReturn(true);
             media = galene;
         } else {
             // The registry reaches the connection service through a method: it is made just below.
@@ -234,6 +242,8 @@ public final class CallTestStore {
                 properties, policy, rules);
         services = new CallServiceIdentities(presence, properties);
         display = new CallDisplayService(service, presence, directory, media, tokens, properties, policy);
+        relay = new CallRelayService(service, presence, tokens, media, kit, limits, scheduler.clock);
+        kit.add(new CallHandChannel(presence, directory, properties, policy));
         live = new CallLiveService(rooms, service, presence, groups, policy);
         when(rooms.findByState(any())).thenAnswer(call -> roomRows.values().stream()
                 .filter(room -> room.getState() == call.getArgument(0))
@@ -264,6 +274,11 @@ public final class CallTestStore {
     public CallApiRestController controller() {
         return new CallApiRestController(properties, new CallRequestGuard(properties), service, tokens, moderation,
                 live, presence, people, records, display, rules, policy, scheduler.clock);
+    }
+
+    /** POST /api/calls/relay over this store, as Spring wires it. */
+    public CallRelayRestController relayController(CallApiRestController calls) {
+        return new CallRelayRestController(calls, relay);
     }
 
     /** The calls advice, reading this store's settings through a provider as Spring hands them over. */
