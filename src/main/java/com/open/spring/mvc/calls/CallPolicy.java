@@ -9,12 +9,14 @@ import java.util.stream.Collectors;
 
 import com.open.spring.mvc.calls.CallDecision.Outcome;
 import com.open.spring.mvc.calls.CallPolicySettings.OneAdultOneMinor;
+import com.open.spring.mvc.calls.security.CallRoles;
 
 /**
  * The safety rules for adults and minors in a call, read from CallPolicySettings:
  * a supervised role (a mentor) may be with minors only while a supervisor (a teacher) is
  * connected; a call of one adult and one minor is listed, or waits for a second adult; and a
- * removed person gets no new token. Pure functions, so the same rules decide a join and a pause.
+ * removed person gets no new token. A guest (CallRoles.GUEST) is supervised even when
+ * calls.policy.supervised-roles leaves it out. Pure functions, so the same rules decide a join and a pause.
  */
 public final class CallPolicy {
 
@@ -66,15 +68,42 @@ public final class CallPolicy {
     }
 
     /**
-     * The roles these rules name (supervisor, supervised, minor, moderator, in that order), minor
-     * roles included: they are how Spring knows who in a call is a minor, and what the page labels.
+     * The roles these rules name (supervisor, supervised, the guest role, minor, moderator, in that
+     * order), minor roles included: they are how Spring knows who in a call is a minor, and what the page labels.
      */
     public static List<String> namedRoles(CallPolicySettings settings, Collection<String> roles) {
         Set<String> named = new LinkedHashSet<>(settings.getSupervisorRoles());
         named.addAll(settings.getSupervisedRoles());
+        named.add(CallRoles.GUEST);
         named.addAll(settings.getMinorRoles());
         named.addAll(settings.getModeratorRoles());
         return named.stream().filter(roles::contains).toList();
+    }
+
+    /** Whether the rules count this person as a supervisor (a teacher). */
+    public static boolean isSupervisor(CallPolicySettings settings, CallParticipant participant) {
+        return kindOf(settings, participant) == Kind.SUPERVISOR;
+    }
+
+    /** Whether a supervisor is among these people. */
+    public static boolean hasSupervisor(CallPolicySettings settings, Collection<CallParticipant> people) {
+        return has(settings, people, Kind.SUPERVISOR);
+    }
+
+    /**
+     * Whether this viewer may see who else is in the call: a supervised viewer (a mentor) may not
+     * while a minor is in it and no supervisor is, so a mentor learns no student's name before a
+     * teacher is connected. Everyone else may.
+     */
+    public static boolean maySeeWhoIsIn(CallPolicySettings settings, Collection<CallParticipant> present,
+            CallParticipant viewer) {
+        if (kindOf(settings, viewer) != Kind.SUPERVISED) {
+            return true;
+        }
+        List<CallParticipant> others = present.stream()
+                .filter(participant -> !participant.identity().equals(viewer.identity()))
+                .toList();
+        return !has(settings, others, Kind.MINOR) || has(settings, others, Kind.SUPERVISOR);
     }
 
     public static boolean canModerate(CallPolicySettings settings, CallParticipant participant) {
@@ -103,7 +132,7 @@ public final class CallPolicy {
         if (holdsAny(participant, settings.getSupervisorRoles())) {
             return Kind.SUPERVISOR;
         }
-        if (holdsAny(participant, settings.getSupervisedRoles())) {
+        if (holdsAny(participant, settings.getSupervisedRoles()) || participant.roles().contains(CallRoles.GUEST)) {
             return Kind.SUPERVISED;
         }
         if (holdsAny(participant, settings.getMinorRoles())) {

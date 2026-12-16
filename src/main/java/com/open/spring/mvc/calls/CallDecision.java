@@ -8,7 +8,8 @@ public record CallDecision(Outcome outcome, String reason, boolean listed) {
 
     public enum Outcome { ALLOW, WAIT, DENY }
 
-    static CallDecision refused(Outcome outcome, String reason) {
+    /** A refusal: WAIT (the page waits in the lobby) or DENY, with the reason the page shows. */
+    public static CallDecision refused(Outcome outcome, String reason) {
         return new CallDecision(outcome, reason, false);
     }
 }
