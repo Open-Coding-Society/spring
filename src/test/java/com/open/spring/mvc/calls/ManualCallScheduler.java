@@ -13,17 +13,17 @@ import java.util.List;
  * A CallScheduler whose time only moves when a test says so: tasks run in runDue(), in the order
  * they come due, including ones they schedule for the same moment.
  */
-final class ManualCallScheduler implements CallScheduler {
+public final class ManualCallScheduler implements CallScheduler {
 
     /** A clock the test moves forward. */
-    static final class TestClock extends Clock {
+    public static final class TestClock extends Clock {
         private Instant now;
 
         TestClock(Instant start) {
             this.now = start;
         }
 
-        void advance(Duration duration) {
+        public void advance(Duration duration) {
             now = now.plus(duration);
         }
 
@@ -45,7 +45,7 @@ final class ManualCallScheduler implements CallScheduler {
 
     private record Scheduled(Instant due, long order, Runnable task) {}
 
-    final TestClock clock = new TestClock(Instant.parse("2026-11-22T12:00:00Z"));
+    public final TestClock clock = new TestClock(Instant.parse("2026-11-22T12:00:00Z"));
     private final List<Scheduled> tasks = new ArrayList<>();
     private long nextOrder;
 
@@ -54,12 +54,12 @@ final class ManualCallScheduler implements CallScheduler {
         tasks.add(new Scheduled(clock.instant().plus(delay), nextOrder++, task));
     }
 
-    void advance(Duration duration) {
+    public void advance(Duration duration) {
         clock.advance(duration);
         runDue();
     }
 
-    void runDue() {
+    public void runDue() {
         while (true) {
             Scheduled next = tasks.stream()
                     .filter(scheduled -> !scheduled.due().isAfter(clock.instant()))

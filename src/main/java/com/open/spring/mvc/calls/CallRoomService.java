@@ -5,10 +5,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.open.spring.mvc.calls.kit.CallKit;
+import com.open.spring.mvc.calls.kit.CallMembershipRule;
 import com.open.spring.mvc.directmessages.DirectMessageConversationJpaRepository;
 import com.open.spring.mvc.directmessages.DirectMessageService;
 import com.open.spring.mvc.groups.CourseGroupProperties;
@@ -26,6 +30,8 @@ import com.open.spring.mvc.person.Person;
 @Service
 public class CallRoomService {
 
+    private static final Logger logger = LoggerFactory.getLogger(CallRoomService.class);
+
     // Group and DM ids as Spring writes them: no sign, no leading zero, small enough for a long.
     private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,17}");
 
@@ -36,10 +42,11 @@ public class CallRoomService {
     private final CourseGroupProperties courses;
     private final CallsProperties properties;
     private final CallPolicySettings policy;
+    private final CallKit kit;
 
     public CallRoomService(CallRoomJpaRepository rooms, GroupsJpaRepository groups,
             DirectMessageConversationJpaRepository conversations, DirectMessageService directMessages,
-            CourseGroupProperties courses, CallsProperties properties, CallPolicySettings policy) {
+            CourseGroupProperties courses, CallsProperties properties, CallPolicySettings policy, CallKit kit) {
         this.rooms = rooms;
         this.groups = groups;
         this.conversations = conversations;
@@ -47,15 +54,33 @@ public class CallRoomService {
         this.courses = courses;
         this.properties = properties;
         this.policy = policy;
+        this.kit = kit;
     }
 
     /** A group's or course's room is named after it; a DM's page names the conversation itself. */
     private record Context(String key, String title) {}
 
-    /** Whether this person may be in this room. */
+    /**
+     * Whether this person may be in this room: any CallMembershipRule's DENY wins (MentorCallAccess), then
+     * any ALLOW admits, then the room's own check. A rule that fails counts as a DENY.
+     */
     @Transactional(readOnly = true)
     public boolean canJoin(Person person, CallRoomEntity room) {
-        if (isSupervisor(person)) {
+        boolean allowed = false;
+        for (CallMembershipRule rule : kit.membershipRules()) {
+            CallMembershipRule.Vote vote;
+            try {
+                vote = rule.vote(person, room);
+            } catch (RuntimeException e) {
+                logger.warn("A call membership rule failed, so it refused: {}", e.getMessage());
+                vote = CallMembershipRule.Vote.DENY;
+            }
+            if (vote == CallMembershipRule.Vote.DENY) {
+                return false;
+            }
+            allowed |= vote == CallMembershipRule.Vote.ALLOW;
+        }
+        if (allowed || isSupervisor(person)) {
             return true;
         }
         return switch (room.getContextType()) {

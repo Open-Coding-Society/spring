@@ -43,4 +43,13 @@ public final class CallIdentity {
     public static String ofDisplay(String uid, String secret) {
         return hmac("calls-display:" + uid, secret);
     }
+
+    /**
+     * The name of a pass that isn't a person's: the same HMAC over "calls-" + kind + ":" + key (a paired
+     * screen's claim id, a service's key), so it never equals a person's identity. ofKind("display", uid)
+     * is ofDisplay(uid).
+     */
+    public static String ofKind(String kind, String key, String secret) {
+        return hmac("calls-" + kind + ":" + key, secret);
+    }
 }

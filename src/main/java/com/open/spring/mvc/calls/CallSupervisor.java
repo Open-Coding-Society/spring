@@ -8,17 +8,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.open.spring.mvc.calls.kit.CallKit;
+
 /**
  * Keeps the safety rules during a call. After each change in who is connected it sends out the
- * people CallPolicy.mustPause names (a mentor left with students and no teacher), at once or after
- * calls.policy.supervisor-grace-seconds, with the reason WAITING_FOR_SUPERVISOR: their page goes
- * back to the lobby and waits for a teacher, as a mentor asking to join would. It also keeps who a
+ * people CallRules.mustPause names (a mentor left with students and no teacher), and every service
+ * identity once no supervisor is connected (CallServiceIdentities: the caption bot, a room device), at
+ * once or after calls.policy.supervisor-grace-seconds, with the reason WAITING_FOR_SUPERVISOR: their page
+ * goes back to the lobby and waits for a teacher, as a mentor asking to join would. It also keeps who a
  * moderator paused (held): they wait in the lobby and get no pass until a moderator resumes them.
  * The work runs on CallScheduler, and a kick Spring couldn't send is tried again in a few seconds.
  */
@@ -26,7 +30,7 @@ import org.springframework.stereotype.Service;
 public class CallSupervisor {
 
     static final Duration RETRY_AFTER_FAILURE = Duration.ofSeconds(5);
-    static final String WAITING_FOR_SUPERVISOR = "WAITING_FOR_SUPERVISOR";
+    public static final String WAITING_FOR_SUPERVISOR = "WAITING_FOR_SUPERVISOR";
 
     private static final Logger logger = LoggerFactory.getLogger(CallSupervisor.class);
 
@@ -37,6 +41,7 @@ public class CallSupervisor {
     }
 
     private final CallPresence presence;
+    private final CallRules rules;
     private final CallPolicySettings policy;
     private final CallMedia moderators;
     private final CallScheduler scheduler;
@@ -44,18 +49,25 @@ public class CallSupervisor {
     private final Map<String, Watch> watches = new HashMap<>();
 
     @Autowired
-    public CallSupervisor(CallPresence presence, CallPolicySettings policy, CallMedia moderators,
+    public CallSupervisor(CallPresence presence, CallRules rules, CallPolicySettings policy, CallMedia moderators,
             CallScheduler scheduler) {
-        this(presence, policy, moderators, scheduler, Clock.systemUTC());
+        this(presence, rules, policy, moderators, scheduler, Clock.systemUTC());
     }
 
-    CallSupervisor(CallPresence presence, CallPolicySettings policy, CallMedia moderators,
+    CallSupervisor(CallPresence presence, CallRules rules, CallPolicySettings policy, CallMedia moderators,
             CallScheduler scheduler, Clock clock) {
         this.presence = presence;
+        this.rules = rules;
         this.policy = policy;
         this.moderators = moderators;
         this.scheduler = scheduler;
         this.clock = clock;
+    }
+
+    /** With no features' rules, as a test makes it. */
+    CallSupervisor(CallPresence presence, CallPolicySettings policy, CallMedia moderators, CallScheduler scheduler,
+            Clock clock) {
+        this(presence, new CallRules(presence, policy, new CallKit()), policy, moderators, scheduler, clock);
     }
 
     /** Called after a join or leave changes who is in the room; the kicks run on the scheduler. */
@@ -102,6 +114,10 @@ public class CallSupervisor {
             if (!moderators.kick(room, identity, WAITING_FOR_SUPERVISOR)) {
                 failed = true;
             }
+            if (presence.serviceOf(identity) != null) {
+                // A service may also be in the room's screen subgroup; Spring may not be connected there.
+                moderators.kick(CallScreenGroup.of(room), identity, WAITING_FOR_SUPERVISOR);
+            }
         }
         if (failed) {
             logger.warn("Spring isn't in call room {} right now, so it will send a mentor out again in {} s", room,
@@ -112,7 +128,10 @@ public class CallSupervisor {
 
     // Who the rules send out now: nobody while the grace lasts, with a check scheduled for its end.
     private synchronized List<String> due(String room) {
-        Set<String> byRules = CallPolicy.mustPause(policy, presence.present(room));
+        Set<String> byRules = new TreeSet<>(rules.mustPause(room));
+        if (!rules.hasSupervisor(room)) {
+            byRules.addAll(presence.connectedServices(room).keySet());
+        }
         Watch watch = watch(room);
         if (byRules.isEmpty()) {
             watch.unsupervisedSince = null;

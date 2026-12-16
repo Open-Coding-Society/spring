@@ -51,7 +51,8 @@ class CallApiHttpTest {
         niko = CallTestStore.login(store.person(2, "niko", "ROLE_USER", "ROLE_STUDENT"));
         mentor = CallTestStore.login(mentorPerson);
         teacher = CallTestStore.login(store.person(4, "mort", "ROLE_USER", "ROLE_TEACHER"));
-        store.group(12, "Binary Beasts", adaPerson, mentorPerson);
+        // Two students, so the mentor may use the group (MentorRules.MIN_TEAM_SIZE) and its call.
+        store.group(12, "Binary Beasts", adaPerson, store.person(9, "ren", "ROLE_USER", "ROLE_STUDENT"), mentorPerson);
         mvc = MockMvcBuilders.standaloneSetup(store.controller())
                 .setControllerAdvice(store.exceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))
