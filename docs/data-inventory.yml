@@ -1,0 +1,698 @@
+# The calls product's data sheet: what calls, room TVs, events and the capstone tools keep, where, why,
+# who can read it, how long it stays and how to delete it. Spring serves it to anyone at
+# GET /api/calls/privacy, and Pages shows it at /calls/privacy/ (see docs/calls-privacy.md).
+#
+# DataInventoryTest holds it against the code: every table the calls and capstone features create, every
+# entity, room-state section and TV-feed section must be in some entry's stores, nothing in stores may be
+# missing from the code, and every setting named here must exist with the default written here. A feature
+# that keeps something new adds its entry in the same change.
+#
+# An entry: name, kind (table, column, memory, file or browser), where, stores (the names the code uses:
+# a table, a room-state or tv-feed section, an envelope key, a service kind, a relay channel, a Galène
+# message kind, a chat line's marker, a class that holds it in memory, or a browser storage key),
+# fields, purpose, who_can_read, retention, how_to_delete, and optionally setting with its default.
+
+version: 1
+updated: "2026-12-17"
+
+screen_route: >-
+  A screen goes on a room TV only after its presenter taps Allow, every time it is shown
+  (calls.display.consent), and at most calls.display.max-shown at once. On Galène (calls.media set to
+  galene) the allowed screens are sent to the room's own screen subgroup, <group>/<room>/screen. Room
+  TVs, laptops on the lap screen and guest booths watch that subgroup instead of the call, so a TV never
+  receives anyone's camera or microphone. On the built-in mesh (the default) there is no subgroup:
+  browsers in a mesh send only to people, so a TV shows the room's name, who is shown and each feature's
+  panel, and says the video needs the school's media server.
+
+never_kept:
+  - >-
+    Recordings of a call's video or sound. No person or device is ever given Galène's record
+    permission, and a mesh call has no server in the middle to record on.
+  - >-
+    Caption text. Spring and the pages store none. While a Galène call is up, Galène holds its last 50
+    chat lines, captions included, in memory and forgets them when the call's group empties.
+  - >-
+    Pictures of the classroom or of a TV. Room notes, when a school turns them on, keep stills only of
+    shared screens whose presenters OK'd them.
+  - Quiz answers. They live with the quiz while it runs and go when it ends.
+  - >-
+    Raised hands, reactions, pointers and drawings. They pass between the people in the call and are
+    not stored.
+
+outside_services:
+  - name: YouTube
+    what: The video a moderator plays on the room TV. Off until a school turns it on.
+    when: >-
+      Only once a video plays: on the TV after a moderator presses Play on the TV, and on a laptop after
+      its person presses Watch along. Never when a page loads.
+    sent: >-
+      The player comes from youtube-nocookie.com, YouTube's privacy-enhanced mode, and its script from
+      youtube.com, so YouTube sees the viewer's internet address and browser and the video's id.
+      YouTube's terms and privacy policy apply.
+    setting: calls.video.enabled
+    default: "false"
+  - name: GitHub
+    what: A capstone team's public commits, for a mentor's advice receipts.
+    when: >-
+      When someone on the team, its mentor or a teacher presses Refresh, at most
+      calls.advice.github-per-hour times an hour for the whole server.
+    sent: >-
+      Spring, not the browser, asks api.github.com for the commits of the repository the team named.
+      No student's name or account is sent.
+    setting: calls.advice.github-per-hour
+    default: "50"
+  - name: STUN servers
+    what: Help two browsers in a built-in mesh call find a way to reach each other.
+    when: >-
+      Each time a mesh call connects (calls.media is mesh out of the box). Galène calls use the school's
+      own server instead.
+    sent: >-
+      Each browser's public internet address, never a name or anything said in the call. Out of the box
+      these are Google's (stun.l.google.com); calls.mesh.ice-urls points them at the school's own.
+
+entries:
+  # ── Saved in Spring's database ─────────────────────────────────────────────────────────────────────
+  - name: Call rooms
+    kind: table
+    where: Spring's database
+    stores: [table call_room]
+    fields:
+      - which group, direct message or course the room belongs to
+      - the room's name and title
+      - whether a call is running
+      - who first made the room (account id)
+      - when it was made, last started and last ended
+    purpose: Gives each group, direct message and course one room, so its call always has the same link.
+    who_can_read: >-
+      The room's members see it on Calls home while a call runs; teachers and admins can open any room
+      they may join.
+    retention: Kept while the group, direct message or course exists. Nothing clears it.
+    how_to_delete: >-
+      No page deletes a room. An admin removes the row from the database; the room is made again the
+      next time someone calls.
+    setting: calls.enabled
+    default: "true"
+
+  - name: Attendance
+    kind: table
+    where: Spring's database
+    stores: [table call_attendance]
+    fields:
+      - the call room
+      - the name the call knows the person by
+      - their account id and roles
+      - when they joined and left
+    purpose: >-
+      Says who was in a call and when, so the call's end can list who was there, and so the safety rules
+      still know who is in a call after Spring restarts.
+    who_can_read: No page reads it. Its list of who was there goes into the call's record in the chat.
+    retention: >-
+      Deleted every night at 3:30 (server time) once it is older than calls.attendance-days.
+    how_to_delete: Wait for the nightly clean-up, or lower calls.attendance-days.
+    setting: calls.attendance-days
+    default: "30"
+
+  - name: TV pairings
+    kind: table
+    where: Spring's database
+    stores: [table call_display_claim]
+    fields:
+      - a fingerprint (SHA-256) of the pairing code and of the TV's key, never the code or key
+      - when the code stops working
+      - the teacher who paired the TV (account id)
+      - the room the TV shows and the TV's name
+      - when it was paired, when the pairing ends and when it was ended early
+    purpose: Lets a classroom TV show one room without anyone signing in on it.
+    who_can_read: Teachers and admins, on the Screens page.
+    retention: >-
+      A pairing ends at most calls.display.claim-hours after it starts and never after the night's
+      clean-up at 3:30 school time (calls.school-timezone), which deletes the finished rows. The TV's last
+      status is kept in memory only.
+    how_to_delete: Unpair the TV on the Screens page, or wait for the night's clean-up.
+    setting: calls.display.pairing-enabled
+    default: "false"
+
+  - name: Help line tickets
+    kind: table
+    where: Spring's database
+    stores: [table help_request_teams, tv-feed helpLine]
+    fields:
+      - the Help Desk request's number
+      - the capstone team's group, name and course
+      - who put it on the team's line and when
+      - the mentor who answered it, and when
+    purpose: Puts a team's Help Desk request on its help line so the team's own mentor can come help.
+    who_can_read: >-
+      Signed-in members see the open tickets as team names and numbers, and the team's mentor answers
+      them. A room TV shows only the ticket number, the team's name and how long it has waited, never a
+      student or what they asked.
+    retention: Kept with the Help Desk request. Nothing clears it.
+    how_to_delete: No page deletes one. An admin removes the row from the database.
+
+  - name: Quiz sets
+    kind: table
+    where: Spring's database
+    stores: [table call_quiz_set]
+    fields:
+      - who wrote the set (account id) and its class
+      - its title and questions
+      - whether it is a draft or approved, and who approved it
+      - when it was made and changed
+    purpose: Holds the questions a teacher or a student wrote for a quiz on the room TV.
+    who_can_read: >-
+      Its writer and staff. The rest of the class sees only an approved set's title and how many
+      questions it has, never another student's draft and never an answer before the quiz.
+    retention: Kept until it is deleted.
+    how_to_delete: Its writer deletes it before it is approved, or a teacher deletes it, on the Quiz sets page.
+
+  - name: Answer cards
+    kind: table
+    where: Spring's database
+    stores: [table call_quiz_card]
+    fields:
+      - the class
+      - each card's number
+      - the student who holds it (account id)
+    purpose: Ties each printed answer card to its student, so a card held up in a quiz counts for them.
+    who_can_read: Teachers and admins.
+    retention: Kept until a teacher saves a new list for the class.
+    how_to_delete: A teacher saves a new list for the class, which replaces the old one.
+
+  - name: Room notes
+    kind: table
+    where: Spring's database
+    stores: [table call_room_notes, table call_room_note_stills, room-state notes]
+    fields:
+      - the call room and the notes' title
+      - who saved them and when
+      - the teacher's typed headings
+      - stills of shared screens whose presenters OK'd them, at most calls.notes.max-stills
+    purpose: Keeps a record of what was shown in class, when a teacher asks the room TV to take notes.
+    who_can_read: The room's members and staff, from the line the notes leave in the call's chat.
+    retention: Deleted at 3:45 school time once they are older than calls.notes.retention-days.
+    how_to_delete: The teacher who saved them, or an admin, presses Delete on the notes.
+    setting: calls.notes.enabled
+    default: "false"
+
+  - name: Mentor hours
+    kind: table
+    where: Spring's database
+    stores: [table mentor_hours]
+    fields:
+      - the mentor's account id and name
+      - the call room and its title
+      - when the call started and ended
+      - the minutes a teacher was in it, and the minutes approved
+      - approved or turned down, the note, who decided and when
+    purpose: Counts a mentor's time in team calls while a teacher was present, for their volunteer hours.
+    who_can_read: The mentor reads their own; teachers and admins read everyone's.
+    retention: Kept as the mentor's record of hours. Nothing clears it.
+    how_to_delete: No page deletes one. An admin removes the row from the database.
+    setting: mentor-hours.min-minutes
+    default: "5"
+
+  - name: Event room times
+    kind: table
+    where: Spring's database
+    stores: [table call_event_window]
+    fields:
+      - the call room
+      - the event's page and title
+      - when it starts and ends, and in which time zone
+      - who set it (account id) and when
+    purpose: Keeps a room to its event's hours, so the lobby can say which event the room is for.
+    who_can_read: Anyone who may join the room sees the event's title and times in its lobby.
+    retention: Deleted the next time a time is saved on that room, once the event ended more than 30 days ago.
+    how_to_delete: A teacher or admin deletes it from the room's event times.
+    setting: calls.events.enforce-windows
+    default: "false"
+
+  - name: Guest speaker invites
+    kind: table
+    where: Spring's database
+    stores: [table call_guest_invite]
+    fields:
+      - the call room
+      - a fingerprint (SHA-256) of the invite link's token, never the link
+      - the guest's name and organization
+      - when the invite opens and closes
+      - who made it (account id), and when it was used or taken back
+    purpose: Lets an outside speaker join one call without an account, only while a teacher is there.
+    who_can_read: The call's moderators, who never see the link again after making it.
+    retention: Deleted 7 days after the invite ends or is taken back, when the next invite or code is made.
+    how_to_delete: A moderator takes the invite back, then it goes with the next clean-up.
+    setting: calls.guests.speakers-enabled
+    default: "false"
+
+  - name: Guest door codes
+    kind: table
+    where: Spring's database
+    stores: [table call_guest_code]
+    fields:
+      - a fingerprint (SHA-256) of the code, never the code
+      - the event and the rooms it opens
+      - who made it (account id), and when they confirmed the event's media release
+      - when it stops working, and when it was taken back
+    purpose: Lets visitors at an event watch a room's shared screens from a booth, with no account.
+    who_can_read: The moderator who made it, who never sees the code again after it is shown on the TV.
+    retention: Deleted 7 days after the code ends or is taken back, when the next invite or code is made.
+    how_to_delete: A moderator takes the code back, then it goes with the next clean-up.
+    setting: calls.guests.watch-enabled
+    default: "false"
+
+  - name: Mentor matching
+    kind: table
+    where: Spring's database
+    stores: [table capstone_match_sheet, table capstone_match_confirmed]
+    fields:
+      - the event
+      - each mentor's ranking of teams, and each team's ranking of mentors
+      - who saved a ranking and when
+      - the pairs staff confirmed, who confirmed them and when
+    purpose: Pairs capstone teams with mentors for an event, from both sides' choices.
+    who_can_read: Each mentor and team reads its own ranking; staff read the proposal and confirm pairs.
+    retention: Kept as the event's record. Nothing clears it.
+    how_to_delete: No page deletes one. An admin removes the rows from the database.
+
+  - name: Andon lights
+    kind: table
+    where: Spring's database
+    stores: [table capstone_andon, tv-feed andon]
+    fields:
+      - the team and the light's colour
+      - the reason, and who set it and when
+      - who said they were on their way, and when
+    purpose: Lets a capstone team say it is fine, stuck or blocked, so staff come to the team that needs them.
+    who_can_read: >-
+      The team, its mentors and staff see the light; only staff see the reason, who set it and the
+      history. A room TV shows team names and colours only.
+    retention: >-
+      Every change is a row; rows older than capstone.andon.history-days are deleted the next time a
+      light changes.
+    how_to_delete: Wait for rows to pass capstone.andon.history-days, or an admin removes them.
+    setting: capstone.andon.history-days
+    default: "120"
+
+  - name: Team handoffs
+    kind: table
+    where: Spring's database
+    stores: [table capstone_handoff]
+    fields:
+      - the team
+      - what works, next steps, gotchas and links, as the team wrote them
+      - who last saved it and when
+      - the team it was handed to, who linked it and when
+    purpose: Lets a capstone team leave notes for the team that takes over its project.
+    who_can_read: The team, its mentors, staff and the team a teacher handed it to.
+    retention: Kept for the next team. Nothing clears it.
+    how_to_delete: The team or staff clear what it says by saving it empty; an admin removes the row.
+
+  - name: Mentor advice and receipts
+    kind: table
+    where: Spring's database
+    stores: [table capstone_advice, table capstone_advice_receipt, table capstone_advice_repo, table capstone_advice_opt_in]
+    fields:
+      - the advice, at most 300 characters, and the mentor who gave it
+      - the team's repository name and who set it
+      - each linked commit's id, link, message, author and time, and who linked it
+      - whether a mentor chose to give advice
+    purpose: Shows a mentor which of their advice a team acted on, by the commits the team linked to it.
+    who_can_read: The team, its mentors and staff.
+    retention: Kept as the team's record. Nothing clears it.
+    how_to_delete: No page deletes them. An admin removes the rows from the database.
+
+  # ── Inside something else ──────────────────────────────────────────────────────────────────────────
+  - name: Call records in the chat
+    kind: column
+    where: The chat the call belongs to, the group's chat or the direct message
+    stores: ["chat-line call:started", "chat-line call:ended"]
+    fields:
+      - that a call started, with a link back to its room
+      - when it ended and how long it ran
+      - who was there, by name and role
+    purpose: Leaves a record of each call where its people already talk.
+    who_can_read: Everyone in that chat.
+    retention: >-
+      As long as the chat's history. A group's chat history stays in storage even after the group is
+      deleted.
+    how_to_delete: >-
+      Nobody can edit or delete a call's record from a page, not even the person it names. An admin
+      removes it from the chat's stored history.
+
+  - name: Other lines in a team's chat
+    kind: column
+    where: The team's or the call's chat
+    stores: ["chat-line notes", "chat-line handoff", "chat-line reflection"]
+    fields:
+      - the line room notes leave, linking to the notes
+      - a line when a team saves its handoff
+      - a student's reflection, in their own words
+      - a mentor's "Coming to help" message for a help line ticket
+    purpose: Lets the people in the chat find the notes, the handoff and the visit where they talk.
+    who_can_read: Everyone in that chat.
+    retention: As long as the chat's history.
+    how_to_delete: These are messages in the chat; whoever may delete a message in Messages may delete these.
+
+  # ── Kept only in Spring's memory ───────────────────────────────────────────────────────────────────
+  - name: Who is in a call
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [envelope people]
+    fields:
+      - each person's name and roles
+      - whether they paused, are shown on the TV or supervise the call
+      - devices and bots in the call, marked as not a person
+    purpose: Shows everyone in the call who else is there, and runs the safety rules.
+    who_can_read: The people in the call.
+    retention: Gone when the call ends or Spring restarts.
+    how_to_delete: Leave the call.
+
+  - name: A screen shared from another device
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [envelope people]
+    fields:
+      - that the connection only shares a screen
+      - the person it belongs to
+    purpose: Lets a person share a screen from a second device without joining the call twice.
+    who_can_read: The people in the call.
+    retention: Gone when that device leaves, the call ends or Spring restarts.
+    how_to_delete: Stop sharing on that device.
+
+  - name: Screens shown on the room TV
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [envelope display]
+    fields:
+      - whose screens are on the TV
+      - who is being asked to show theirs, and who tapped Allow
+      - where a shown screen goes (the TV, laptops, booths)
+    purpose: Puts a screen on the room TV only with its presenter's Allow, and tells them where it goes.
+    who_can_read: >-
+      The people in the call. A TV's feed has no student's name unless a supervisor
+      (calls.policy.supervisor-roles) is in the call.
+    retention: Cleared when the screen is taken off, the call ends or Spring restarts.
+    how_to_delete: The presenter taps Take my screen off; a moderator can clear the TV.
+    setting: calls.display.consent
+    default: ASK_FIRST
+
+  - name: Raised hands and reactions
+    kind: memory
+    where: Passed between the people in the call
+    stores: [envelope hands, relay hand, galene ocs-fast]
+    fields:
+      - who raised a hand, in order
+      - a reaction's kind and who sent it
+    purpose: Lets people ask to speak and react without interrupting.
+    who_can_read: The people in the call.
+    retention: A hand stays up until it is lowered or the call ends; a reaction is never stored.
+    how_to_delete: Lower the hand.
+
+  - name: Pointers and drawings
+    kind: memory
+    where: Passed between the people in the call
+    stores: [room-state pointer, relay pointer, relay ink, galene ocs-fast]
+    fields:
+      - where a person points on a shared screen
+      - the strokes they draw on it
+      - whether a moderator muted pointers
+    purpose: Lets people point at and mark up a shared screen.
+    who_can_read: The people in the call and the room TV.
+    retention: Strokes fade after calls.pointer.ink-seconds; nothing is stored.
+    how_to_delete: Nothing to delete.
+    setting: calls.pointer.ink-seconds
+    default: "4"
+
+  - name: The stage
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state stage, tv-feed stage]
+    fields:
+      - the lineup of teams or people and their minutes
+      - who is on now and who is next
+      - the page each slot's feedback goes to
+    purpose: Runs a show of presentations on every page and room TV in the call.
+    who_can_read: >-
+      Everyone allowed in the call. The TV shows labels and places only, never a person's name; a
+      presenter's name shows only on their own screen while it is shown.
+    retention: Cleared when the call ends. A Spring restart loses it.
+    how_to_delete: A moderator clears the lineup, or the call ends.
+
+  - name: Mentor hour agenda
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state agenda, tv-feed mentorHour]
+    fields:
+      - the agenda's sections and their minutes
+      - which section is on and when it started
+    purpose: Keeps one shared timer for a mentor hour on every page and the room TV.
+    who_can_read: Everyone allowed in the call and the room TV.
+    retention: Cleared when the call ends. A Spring restart forgets it.
+    how_to_delete: A moderator ends the agenda, or the call ends.
+
+  - name: Broadcasts and station requests
+    kind: memory
+    where: Spring's memory, while the broadcast runs
+    stores: [tv-feed broadcast, service whip-station]
+    fields:
+      - the broadcast's title, source and the TVs it is on
+      - whether a teacher or a student is on air, as a role, never a name
+      - a student station's request to go on air
+    purpose: Lets a teacher put one live picture on many room TVs at once.
+    who_can_read: Staff on the broadcast console, and the TVs it is sent to.
+    retention: Nothing is recorded. A Spring restart ends every broadcast.
+    how_to_delete: Staff end the broadcast.
+    setting: calls.broadcasts.enabled
+    default: "false"
+
+  - name: Laptops on the lap screen
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state lap, envelope watchers]
+    fields:
+      - whether a room's lap screen is open
+      - how many students' laptops watch, and the adults watching, by name and role
+    purpose: Shows a room's shared screens on people's own laptops, as on the room TV.
+    who_can_read: The people in the call. Students are counted, never named.
+    retention: Closed when the call ends or Spring restarts.
+    how_to_delete: A moderator closes the lap screen.
+    setting: calls.watch.students-allowed
+    default: "false"
+
+  - name: The calls wall
+    kind: memory
+    where: Spring's memory, while the wall is open
+    stores: [room-state wall]
+    fields:
+      - which teachers watch a call from the wall, and which call they listen to
+    purpose: Lets a teacher keep an eye on several team calls at once.
+    who_can_read: The people in each watched call see that a named adult watches from the wall.
+    retention: Forgotten when the wall closes or Spring restarts.
+    how_to_delete: Close the wall.
+    setting: calls.wall.counts-as-supervision
+    default: "false"
+
+  - name: Captions
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state captions, tv-feed captions, relay captions, service caption-bot]
+    fields:
+      - whether captions are on, and in which language
+    purpose: Shows live captions in a call when a teacher turns them on.
+    who_can_read: The people in the call and the room TV, with a banner that says captions are on.
+    retention: >-
+      Spring keeps only that captions are on; no caption text is stored. Galène's own memory of the last
+      50 chat lines empties when the call's group does.
+    how_to_delete: A teacher turns captions off.
+    setting: calls.captions.enabled
+    default: "false"
+
+  - name: Code shared in a call
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state code, tv-feed code, relay code]
+    fields:
+      - the code, its language and title
+      - who shares it
+    purpose: Shows the code someone is sharing to latecomers and the room TV.
+    who_can_read: The people in the call and the room TV.
+    retention: Only the latest share is kept, and it is gone when the call ends.
+    how_to_delete: Stop sharing the code.
+
+  - name: Quizzes on the TV
+    kind: memory
+    where: Spring's memory, while the quiz runs
+    stores: [room-state quiz, tv-feed quiz]
+    fields:
+      - the question on the TV
+      - how many answered, and team totals at the end
+      - each answer, only while the quiz runs
+    purpose: Runs a quiz on the room TV with answers from phones or held-up cards.
+    who_can_read: The people in the call see how many answered; nobody sees who answered what.
+    retention: Answers are never stored. A quiz ends with the call or a Spring restart.
+    how_to_delete: End the quiz.
+
+  - name: Video on the TV
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [tv-feed video]
+    fields:
+      - the YouTube video's id and where it starts
+      - whether it is playing
+      - the role of who started it, never a name
+    purpose: Plays a video on the room TV and keeps everyone who watches along in step.
+    who_can_read: The people in the call and the room TV.
+    retention: Cleared when the video stops or the call ends.
+    how_to_delete: A moderator stops the video.
+    setting: calls.video.enabled
+    default: "false"
+
+  - name: The room TV's own feed
+    kind: memory
+    where: Made for each request, never stored
+    stores: [tv-feed tv]
+    fields:
+      - the room's group or course and the school's time zone
+      - how many people are in the call, a count and never names
+      - when the call started and ended
+    purpose: Tells a paired TV what to show and when to check again.
+    who_can_read: The TV paired to that room.
+    retention: Not stored.
+    how_to_delete: Nothing to delete.
+
+  - name: The classroom camera in a call
+    kind: memory
+    where: Spring's memory, while it is on
+    stores: [room-state room-device, tv-feed room-device, service room-device]
+    fields:
+      - which room TVs bring the classroom's camera and microphone into the call
+    purpose: Lets people at home see and hear the classroom.
+    who_can_read: Every page in the call and the room TV show a banner while it is connected.
+    retention: Nothing records it. A Spring restart turns every one off.
+    how_to_delete: The teacher who paired the TV, or a moderator, turns it off on the Screens page.
+    setting: calls.room-device.enabled
+    default: "false"
+
+  - name: Devices and bots in a call
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [service caption-bot, service whip-station, service room-device]
+    fields:
+      - the kind of device or bot, marked as not a person
+    purpose: Lets the caption bot, a broadcast encoder and a classroom camera into a call.
+    who_can_read: The people in the call see them listed as devices, never counted as people.
+    retention: >-
+      Each is let in only while a supervisor is in the call, and sent out when the last one leaves.
+    how_to_delete: The last teacher leaves, or the call ends.
+
+  - name: Guests in a call
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state guests]
+    fields:
+      - each guest speaker's name and organization, from their invite
+      - booth guests, counted and never named
+    purpose: Shows who the guest speaker is, with a Guest badge.
+    who_can_read: The people in the call.
+    retention: A Spring restart forgets them; a guest joins again with their link or code.
+    how_to_delete: The guest leaves, or a moderator takes the invite back.
+
+  - name: Mentor visits
+    kind: memory
+    where: Spring's memory, while the visit is open
+    stores: [memory HelpLineVisits]
+    fields:
+      - the mentor and the team's room they may join
+      - when the visit ends
+    purpose: Lets a team's mentor into the team's call for a help line ticket once a teacher is in.
+    who_can_read: The mentor, and the team's call.
+    retention: Ends after calls.mentors.visit-minutes. A Spring restart closes every visit.
+    how_to_delete: Wait for the visit to end.
+    setting: calls.mentors.visit-minutes
+    default: "20"
+
+  - name: A team's commits from GitHub
+    kind: memory
+    where: Spring's memory
+    stores: [memory AdviceGitHubBudget]
+    fields:
+      - the recent commits of the team's public repository
+    purpose: Lets a team pick which commit acted on a mentor's advice.
+    who_can_read: The team, its mentors and staff.
+    retention: Kept for calls.advice.cache-minutes, then asked for again.
+    how_to_delete: Wait for it to pass.
+    setting: calls.advice.cache-minutes
+    default: "10"
+
+  # ── Kept in the visitor's own browser ──────────────────────────────────────────────────────────────
+  - name: A TV's key
+    kind: browser
+    where: The TV's browser storage
+    stores: ["local-storage ocs-display-key"]
+    fields:
+      - a random key made for this TV's pairing
+    purpose: Lets the TV prove it is the paired TV, without anyone signing in on it.
+    who_can_read: The TV's own pages; it is sent only in a request header, never in a link.
+    retention: Until the pairing ends; the TV removes it when Spring no longer knows it.
+    how_to_delete: Unpair the TV on the Screens page, or clear the TV browser's site data.
+
+  - name: Your camera, microphone and speaker choice
+    kind: browser
+    where: This browser's storage
+    stores: ["local-storage ocs-call-devices"]
+    fields:
+      - which camera, microphone and speaker you picked
+    purpose: Starts your next call with the same devices.
+    who_can_read: Only this browser.
+    retention: Until you pick others or clear the site's data.
+    how_to_delete: Clear this site's data in the browser.
+
+  - name: Sound, vibration and motion choices
+    kind: browser
+    where: This browser's storage
+    stores:
+      - "local-storage ocs-sound-cues"
+      - "local-storage ocs-haptics"
+      - "local-storage ocs-motion"
+      - "local-storage ocs-motion-probe"
+    fields:
+      - whether this device plays sounds and vibrates
+      - whether this device gets full or lighter motion, and what a TV's speed check found
+    purpose: Remembers how this device should sound, vibrate and move.
+    who_can_read: Only this browser.
+    retention: Until you change them or clear the site's data.
+    how_to_delete: Change them on Calls home, or clear this site's data in the browser.
+
+  - name: Meeting minutes in this tab
+    kind: browser
+    where: This tab's storage
+    stores: ["session-storage ocs-call-minutes:<room>"]
+    fields:
+      - the notes you typed for the call you are in
+    purpose: Keeps your minutes if the call page reloads.
+    who_can_read: Only this tab.
+    retention: Gone when the tab closes.
+    how_to_delete: Close the tab.
+
+  - name: What you last saw in a Team Room
+    kind: browser
+    where: This browser's storage
+    stores: ["local-storage ocs-seen:group:<id>"]
+    fields:
+      - the time of the newest timeline entry you saw
+    purpose: Marks what is new on a team's timeline since your last visit.
+    who_can_read: Only this browser.
+    retention: Until you clear the site's data.
+    how_to_delete: Clear this site's data in the browser.
+
+  - name: Event passport stamps
+    kind: browser
+    where: This browser's storage
+    stores: ["local-storage ocs-passport:<slug>", "local-storage ocs-passport:<slug>:done"]
+    fields:
+      - the booths you visited at an event, and when
+      - whether you finished the card
+    purpose: Lets a visitor collect booth stamps with no account.
+    who_can_read: Only this browser; nothing is sent anywhere.
+    retention: Until you clear the site's data.
+    how_to_delete: Clear this site's data in the browser.
