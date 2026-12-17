@@ -39,18 +39,19 @@ public class CallDisplayPolls {
         return take(lastPass, screenId, now, interval);
     }
 
-    /** Takes a feed poll: on time, or the one extra expected now; else how long until the next may come. */
+    /**
+     * Takes a feed poll: the one extra expected now, or one on time; else how long until the next may come.
+     * The extra is taken first, so it never moves the TV's own schedule, even when a regular poll is due too:
+     * counted as the regular one, it would leave the extra for later, a newer pollAgainAt would replace it,
+     * and the TV's next regular poll would be refused (a TV missing the start of a broadcast).
+     */
     public synchronized Duration feed(long screenId, Instant now) {
-        Duration wait = take(lastFeed, screenId, now, feedInterval());
-        if (wait.isZero()) {
-            return wait;
-        }
         Extra extra = extras.get(screenId);
         if (extra != null && !now.isBefore(extra.at().minus(EARLY)) && !now.isAfter(extra.until())) {
-            extras.remove(screenId); // it doesn't move the TV's own schedule
+            extras.remove(screenId);
             return Duration.ZERO;
         }
-        return wait;
+        return take(lastFeed, screenId, now, feedInterval());
     }
 
     /** One extra feed poll is expected at this time (a feed's pollAgainAt); it counts until the next normal poll is due. */

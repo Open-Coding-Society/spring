@@ -245,6 +245,22 @@ class CallDisplayFeedHttpTest {
     }
 
     @Test
+    void anExtraPollWhenARegularOneIsDueLeavesTheTvItsNextRegularPoll() throws Exception {
+        pairing.beats.schedule(room.getRoomName());
+        store.scheduler.advance(Duration.ofMillis(600));
+        JsonNode feed = read(feed().andExpect(status().isOk()));
+        Instant again = Instant.parse(feed.get("pollAgainAt").asText());
+        store.scheduler.advance(Duration.ofMillis(4800));
+        pairing.beats.schedule(room.getRoomName()); // a second beat, so the extra poll's answer names a newer pollAgainAt
+        store.scheduler.clock.advance(Duration.between(store.scheduler.clock.instant(), again));
+
+        feed().andExpect(status().isOk()); // the extra, when the TV's regular poll is also due
+
+        store.scheduler.advance(Duration.ofMillis(300));
+        feed().andExpect(status().isOk()); // the TV's regular poll, 5.2 s after its last one
+    }
+
+    @Test
     void theTvsLastStatusIsKeptForTheTeachersList() throws Exception {
         feed("{\"status\":\"showing\",\"soundBlocked\":true,\"version\":\"2.1\"}").andExpect(status().isOk());
 
