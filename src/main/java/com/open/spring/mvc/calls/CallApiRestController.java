@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -66,6 +67,7 @@ public class CallApiRestController {
     private final CallPolicySettings policy;
     private final Clock clock;
 
+    @Autowired
     public CallApiRestController(CallsProperties properties, CallRequestGuard guard, CallRoomService rooms,
             CallTokenService tokens, CallModerationService moderation, CallLiveService live, CallPresence presence,
             PersonJpaRepository people, CallRecords records, CallDisplayService display, CallRules rules,
