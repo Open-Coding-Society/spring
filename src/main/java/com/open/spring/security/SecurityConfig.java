@@ -297,6 +297,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/calls/broadcasts", "/api/calls/broadcasts/*/pass", "/api/calls/broadcasts/*/end",
                                 "/api/calls/broadcasts/requests/*/approve").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/calls/displays/*/channels").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // The in-call tools: the caption bot's two key routes (its key becomes ROLE_CALL_CAPTIONS in
+                        // the key filter) and the teachers' supervision wall. Each handler checks the same again.
+                        .requestMatchers(HttpMethod.GET, "/api/calls/captions/rooms").hasAuthority("ROLE_CALL_CAPTIONS")
+                        .requestMatchers(HttpMethod.POST, "/api/calls/captions/pass").hasAuthority("ROLE_CALL_CAPTIONS")
+                        .requestMatchers(HttpMethod.POST, "/api/calls/wall/passes", "/api/calls/wall/listen").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/calls/wall").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =========================================================
 
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
@@ -384,6 +390,11 @@ public class SecurityConfig {
         policy.put("POST /api/calls/broadcasts/*/end", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("POST /api/calls/broadcasts/requests/*/approve", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("PUT /api/calls/displays/*/channels", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/calls/captions/rooms", "ROLE_CALL_CAPTIONS");
+        policy.put("POST /api/calls/captions/pass", "ROLE_CALL_CAPTIONS");
+        policy.put("POST /api/calls/wall/passes", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/wall/listen", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("DELETE /api/calls/wall", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }

@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
@@ -30,6 +31,13 @@ import org.springframework.context.annotation.Configuration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.open.spring.mvc.calls.agenda.CallAgendaProperties;
+import com.open.spring.mvc.calls.captions.CallCaptionsSettings;
+import com.open.spring.mvc.calls.code.CallCodeSettings;
+import com.open.spring.mvc.calls.pointer.CallPointerSettings;
+import com.open.spring.mvc.calls.roomnotes.CallRoomNotesSettings;
+import com.open.spring.mvc.calls.video.CallVideoRate;
+import com.open.spring.mvc.calls.video.CallVideoSettings;
+import com.open.spring.mvc.calls.wall.CallWallSettings;
 
 /**
  * Every calls.* key application.properties documents binds to a field of CallsProperties or
@@ -43,6 +51,11 @@ class CallsPropertiesBinderTest {
     // ${NAME:default} -> default, as Spring resolves it when NAME isn't set.
     private static final Pattern PLACEHOLDER = Pattern.compile("^\\$\\{[A-Z0-9_]+:(.*)}$");
 
+    // These calls.* keys bind to their own features' classes (the agenda, the in-call tools), so the calls.* set
+    // leaves them out.
+    private static final List<String> ELSEWHERE = List.of("calls.agenda.", "calls.captions.", "calls.pointer.",
+            "calls.code.", "calls.notes.", "calls.wall.", "calls.video.", "calls.relay.video-per-second");
+
     private static Map<String, String> documented(String prefix, boolean policy) throws IOException {
         Properties file = new Properties();
         try (InputStream in = Files.newInputStream(PROPERTIES)) {
@@ -50,9 +63,8 @@ class CallsPropertiesBinderTest {
         }
         Map<String, String> keys = new LinkedHashMap<>();
         for (String key : file.stringPropertyNames()) {
-            // calls.agenda.* binds to CallAgendaProperties, so the calls.* set leaves it out.
-            boolean agendaElsewhere = key.startsWith("calls.agenda.") && !prefix.startsWith("calls.agenda.");
-            if (!key.startsWith(prefix) || key.startsWith("calls.policy.") != policy || agendaElsewhere) {
+            boolean elsewhere = ELSEWHERE.stream().anyMatch(other -> key.startsWith(other) && !prefix.startsWith(other));
+            if (!key.startsWith(prefix) || key.startsWith("calls.policy.") != policy || elsewhere) {
                 continue;
             }
             String value = file.getProperty(key).trim();
@@ -84,6 +96,40 @@ class CallsPropertiesBinderTest {
         bindStrictly(policy, "calls.policy", new CallPolicySettings());
         assertThat(documented("calls.agenda.", false)).containsKeys("calls.agenda.max-sections", "calls.agenda.max-minutes");
         bindStrictly(documented("calls.agenda.", false), "calls.agenda", new CallAgendaProperties());
+        assertThat(documented("calls.notes.", false)).containsKeys("calls.notes.enabled", "calls.notes.retention-days");
+        inCallTools();
+    }
+
+    // The in-call tools' settings, each bound strictly to its own class: [prefix, name, class instance].
+    private static List<Object[]> inCallToolsSettings() {
+        return List.of(new Object[] {"calls.captions.", "calls.captions", new CallCaptionsSettings()},
+                new Object[] {"calls.pointer.", "calls.pointer", new CallPointerSettings()},
+                new Object[] {"calls.code.", "calls.code", new CallCodeSettings()},
+                new Object[] {"calls.notes.", "calls.notes", new CallRoomNotesSettings()},
+                new Object[] {"calls.wall.", "calls.wall", new CallWallSettings()},
+                new Object[] {"calls.video.", "calls.video", new CallVideoSettings()},
+                new Object[] {"calls.relay.video-per-second", "calls.relay", new CallVideoRate()});
+    }
+
+    private static void inCallTools() throws IOException {
+        for (Object[] setting : inCallToolsSettings()) {
+            Map<String, String> keys = documented((String) setting[0], false);
+            assertFalse(keys.isEmpty(), "application.properties documents " + setting[0]);
+            bindStrictly(keys, (String) setting[1], setting[2]);
+        }
+    }
+
+    @Test
+    void theInCallToolsDocumentTheirDefaultsAndShipOff() throws Exception {
+        for (Object[] setting : inCallToolsSettings()) {
+            Object fresh = setting[2].getClass().getDeclaredConstructor().newInstance();
+            assertEquals(json(fresh), json(bindStrictly(documented((String) setting[0], false), (String) setting[1], setting[2])),
+                    (String) setting[0]);
+        }
+        assertFalse(new CallCaptionsSettings().isEnabled());
+        assertFalse(new CallRoomNotesSettings().isEnabled());
+        assertFalse(new CallVideoSettings().isEnabled());
+        assertFalse(new CallWallSettings().isCountsAsSupervision());
     }
 
     @Test

@@ -159,7 +159,8 @@ on mesh.
 The defaults are the safe ones. A student's screen goes on a room display only after they tap Allow,
 every time. Pairing classroom TVs is off, and so are media broadcasts (`calls.broadcasts.enabled`), the
 student TV station (`calls.broadcasts.station-enabled`), guests (`calls.guests.watch-enabled`, `calls.guests.speakers-enabled`), captions
-(`calls.captions.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen
+(`calls.captions.enabled`), the room TV's notes (`calls.notes.enabled`), videos on the room TV
+(`calls.video.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen
 (`calls.watch.students-allowed`). Team events stay visible to anyone signed in
 (`calendar.team-events-visible-to=SIGNED_IN`). Video of shared screens on a classroom TV, and media
 broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's state.
@@ -210,6 +211,22 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
 | `calls.relay.code-per-second` | `1` | The same for the code channel. |
 | `calls.relay.hand-per-second` | `2` | The same for raised hands. |
+| `calls.relay.video-per-second` | `2` | Remote presses one person may send for a video on the TV each second; more is 429 `SLOW_DOWN` ([calls-video.md](calls-video.md)). |
+| `calls.captions.enabled` | `false` | Whether a moderator may turn captions on in a Galène call ([calls-captions.md](calls-captions.md)). Off: every captions route answers 404 `CAPTIONS_OFF`. |
+| `calls.captions.bot-key` (`CALLS_CAPTIONS_BOT_KEY`) | empty | The caption service's own key, sent in `X-Caption-Bot-Key`; set it in the environment, never in a file. Empty: the bot's two routes answer 404 `CAPTIONS_OFF`. |
+| `calls.captions.languages` | `en` | The languages a moderator may pick. |
+| `calls.pointer.per-second` | `20` | Pointer frames a page sends on the call's own fast channel ([calls-video.md](calls-video.md)). |
+| `calls.pointer.ink-seconds` | `4` | How long a stroke stays after the pen lifts. |
+| `calls.pointer.ink-max-strokes` | `24` | Strokes kept on one shared screen; the oldest goes first. |
+| `calls.code.max-bytes` | `16384` | The largest code a page may share; more is 413 `TOO_LARGE`. |
+| `calls.notes.enabled` | `false` | Whether a moderator may have the room TV take notes ([calls-room-notes.md](calls-room-notes.md)). Off: 404 `NOTES_OFF`. |
+| `calls.notes.retention-days` | `14` | How long a saved record is kept; the night's purge (03:45 school time) removes older ones. |
+| `calls.notes.max-stills` | `40` | The most stills one record holds; more is 413 `TOO_MANY_STILLS`. |
+| `calls.notes.still-seconds` | `20` | How often the note-taker's page looks for a changed screen. |
+| `calls.wall.max-rooms` | `6` | The most calls one supervision wall shows; more is 400 `WALL_FULL` ([calls-wall.md](calls-wall.md)). |
+| `calls.wall.counts-as-supervision` | `false` | Whether a teacher watching from the wall counts as a supervisor in the calls it shows. Off: only a teacher in the call itself does, so the wall never lets a mentor into a students' call. Mort hasn't decided; the default is the safer one. |
+| `calls.video.enabled` | `false` | Videos on the room TV ([calls-video.md](calls-video.md)). Off: 404 `VIDEO_OFF`. |
+| `calls.video.students` | `false` | Whether the student on stage may start a video too (moderators always may). Off: a student gets 403 `NOT_ALLOWED`; on, a student who isn't on stage gets 403 `NOT_PRESENTER`. |
 | `calls.agenda.max-sections` | `8` | The most sections a mentor hour's agenda may have (1-20); more is 400 `BAD_AGENDA` ([calls-mentor-hour.md](calls-mentor-hour.md)). |
 | `calls.agenda.max-minutes` | `30` | The most minutes one agenda section may run (1-120). |
 | `calls.stage.slot-seconds` | `300` | A stage slot's length when the lineup gives no minutes (60-3600) ([calls-stage.md](calls-stage.md)). |
