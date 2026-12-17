@@ -21,6 +21,7 @@ import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
+import com.open.spring.mvc.calls.events.CallEventWindowJpaRepository;
 import com.open.spring.mvc.calls.kit.CallKit;
 import com.open.spring.mvc.calls.guests.CallGuestCodeJpaRepository;
 import com.open.spring.mvc.calls.guests.CallGuestInviteJpaRepository;
@@ -128,6 +129,11 @@ class CallsBootTest {
         @Bean
         CallQuizCardJpaRepository callQuizCardJpaRepository() {
             return mock(CallQuizCardJpaRepository.class);
+        }
+
+        @Bean
+        CallEventWindowJpaRepository callEventWindowJpaRepository() {
+            return mock(CallEventWindowJpaRepository.class);
         }
     }
 

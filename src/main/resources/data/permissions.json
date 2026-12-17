@@ -120,6 +120,8 @@
     "/api/calls/{}/video": { "GET": "member", "PUT": "member", "DELETE": "member" },
     "/api/calls/{}/video/state": { "POST": "member" },
     "/api/calls/{}/watch": { "POST": "member" },
+    "/api/calls/{}/windows": { "GET": "member", "PUT": "member" },
+    "/api/calls/{}/windows/{}": { "DELETE": "member" },
     "/api/certificates/create": { "POST": "staff" },
     "/api/certificates/update/{}": { "PUT": "staff" },
     "/api/certificates/{}": { "DELETE": "staff" },

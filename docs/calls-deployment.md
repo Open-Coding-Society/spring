@@ -162,7 +162,8 @@ student TV station (`calls.broadcasts.station-enabled`), guests (`calls.guests.w
 (`calls.captions.enabled`), the room TV's notes (`calls.notes.enabled`), videos on the room TV
 (`calls.video.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen
 (`calls.watch.students-allowed`). Team events stay visible to anyone signed in
-(`calendar.team-events-visible-to=SIGNED_IN`). Video of shared screens on a classroom TV, and media
+(`calendar.team-events-visible-to=SIGNED_IN`), and an event's room lets people in at any time
+(`calls.events.enforce-windows=false`). Video of shared screens on a classroom TV, and media
 broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's state.
 
 | Setting | Default | What it changes |
@@ -229,6 +230,9 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.video.students` | `false` | Whether the student on stage may start a video too (moderators always may). Off: a student gets 403 `NOT_ALLOWED`; on, a student who isn't on stage gets 403 `NOT_PRESENTER`. |
 | `calls.agenda.max-sections` | `8` | The most sections a mentor hour's agenda may have (1-20); more is 400 `BAD_AGENDA` ([calls-mentor-hour.md](calls-mentor-hour.md)). |
 | `calls.agenda.max-minutes` | `30` | The most minutes one agenda section may run (1-120). |
+| `calls.events.window-lead-minutes` | `10` | How long before an event's window its room opens (0-120) ([calls-events.md](calls-events.md)). An event page saves the window on its room when a teacher opens the page. |
+| `calls.events.enforce-windows` | `false` | On: a student's pass into a room outside its saved windows, on a window's day, is 403 `OUTSIDE_WINDOW`. Teachers and admins are never refused, and a room with no window today is not limited. Mort hasn't decided; off keeps rooms as they are. |
+| `calls.events.time-source` | `FRONT_MATTER` | Where a window's times come from: the event page's front matter, the only choice. |
 | `calls.stage.slot-seconds` | `300` | A stage slot's length when the lineup gives no minutes (60-3600) ([calls-stage.md](calls-stage.md)). |
 | `calls.stage.max-lineup` | `40` | The longest run of show (1-100); a longer lineup is 400 `LINEUP_TOO_LONG`. |
 | `calls.stage.feedback-audience` | `SIGNED_IN` | Who the feedback QR after a slot is for. `SIGNED_IN`: it opens the presenter's page, where signed-in students comment. `GUESTS`: it opens `/review` on that page for anyone, which needs a teacher to open the Guest Window. Mort hasn't decided; the default is the safer one. |
@@ -241,12 +245,14 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.quiz.max-questions` | `30` | The most questions in a quiz set. |
 | `calls.quiz.max-seconds` | `120` | The longest a question stays open. |
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
+| `calendar.team-events-visible-to` (`CALENDAR_TEAMEVENTSVISIBLETO`) | `SIGNED_IN` | Who sees a team's calendar events. `SIGNED_IN`: everyone signed in, today's calendar. `MEMBERS`: the team's members, teachers and admins, on every `/api/calendar` read ([calendar-team-visibility.md](calendar-team-visibility.md)). Mort hasn't decided (question 5); the default keeps today's calendar. |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
 | `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay,/api/calls/guests/mesh/beat,/api/calls/guests/mesh/signal,/api/calls/guests/mesh/state` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
 
-The `calls.broadcasts.*` keys bind to `CallBroadcastSettings`, with the defaults in its fields. They are not in
-`application.properties`, and must not be added there: `CallsPropertiesBinderTest` binds every `calls.*` key in that
-file strictly to `CallsProperties`, which has no broadcasts part. Set them in `.env` like the rest.
+The `calls.broadcasts.*` keys bind to `CallBroadcastSettings`, and the `calls.events.*` keys to `CallEventsProperties`,
+with the defaults in their fields. They are not in `application.properties`, and must not be added there:
+`CallsPropertiesBinderTest` binds every `calls.*` key in that file strictly to `CallsProperties`, which has no
+broadcasts or events part. Set them in `.env` like the rest.
 
 The `calls.guests.*` and `calls.quiz.*` keys bind to `CallGuestProperties` and `CallQuizProperties`, with the
 defaults in their fields; like the broadcasts keys they must not be added to `application.properties`. A guest
