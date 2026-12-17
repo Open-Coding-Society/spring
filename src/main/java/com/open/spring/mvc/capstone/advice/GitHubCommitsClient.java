@@ -18,8 +18,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Reads a public repo's latest commits from GitHub's REST API, and nowhere else: every request goes to
- * https://api.github.com, redirects are never followed (a moved repo answers 301, which counts as unusable),
- * and the token is sent only when calls.advice.github-token is set (held blank).
+ * https://api.github.com (or, in a test setup, a stub on this machine named by calls.advice.github-api), redirects
+ * are never followed (a moved repo answers 301, which counts as unusable), and the token is sent only when
+ * calls.advice.github-token is set (held blank).
  */
 @Component
 public class GitHubCommitsClient implements AdviceGitHub {
@@ -55,15 +56,21 @@ public class GitHubCommitsClient implements AdviceGitHub {
     }
 
     static URI commitsUri(String repo, int max) {
+        return commitsUri(API, repo, max);
+    }
+
+    /** The list-commits address under an API base that AdviceProperties has already checked. */
+    static URI commitsUri(String api, String repo, int max) {
         if (!isRepo(repo)) {
             throw new IllegalArgumentException("not an owner/name repo");
         }
-        return URI.create(API + "/repos/" + repo + "/commits?per_page=" + Math.min(100, Math.max(1, max)));
+        return URI.create(api + "/repos/" + repo + "/commits?per_page=" + Math.min(100, Math.max(1, max)));
     }
 
     @Override
     public List<Commit> latestCommits(String repo, int max) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(commitsUri(repo, max))
+        String api = properties.getGithubApi() == null ? API : properties.getGithubApi();
+        HttpRequest.Builder request = HttpRequest.newBuilder(commitsUri(api, repo, max))
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")

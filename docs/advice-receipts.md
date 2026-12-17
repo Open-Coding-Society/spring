@@ -46,3 +46,4 @@ as environment overrides.
 | `calls.advice.github-per-hour` | `50` | uncached GitHub requests the server may make in any hour |
 | `calls.advice.cache-minutes` | `10` | how long a repo's commits are kept |
 | `calls.advice.max-commits` | `50` | the latest commits one refresh reads (at most 100) |
+| `calls.advice.github-api` | `https://api.github.com` | where commits are read; a test setup may name a stub on this machine (`http://127.0.0.1:<port>`), and any other value stops Spring at startup |

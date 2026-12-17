@@ -6,6 +6,7 @@ import org.springframework.validation.annotation.Validated;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.ToString;
 
@@ -19,6 +20,14 @@ import lombok.ToString;
 @Validated
 @Data
 public class AdviceProperties {
+
+    /**
+     * Where commits are read: GitHub's API, or a stub on this machine for a test setup (http://127.0.0.1:port or
+     * http://localhost:port, nothing after the port). Any other value stops Spring at startup.
+     */
+    @Pattern(regexp = "https://api\\.github\\.com|http://(127\\.0\\.0\\.1|localhost):[0-9]{2,5}",
+            message = "must be https://api.github.com or http://127.0.0.1:<port> for a test stub")
+    private String githubApi = "https://api.github.com";
 
     /** Held blank: a token would need a GitHub account for the server. Never logged or sent to a page. */
     @ToString.Exclude
