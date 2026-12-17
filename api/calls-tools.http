@@ -1,0 +1,176 @@
+### Calls: the in-call tools
+
+This file exercises the in-call tools: captions, the pointer's mute, shared code, the room TV's notes, a
+video on the TV, the supervision wall and the live calls I am in. See docs/calls-captions.md,
+docs/calls-room-notes.md, docs/calls-wall.md and docs/calls-video.md for what each answers and who may send it.
+
+Captions, notes and video are off by default (`calls.captions.enabled`, `calls.notes.enabled`,
+`calls.video.enabled`); turn them on in your local properties first. The caption bot's two routes need
+`calls.captions.bot-key` set and its key in `X-Caption-Bot-Key`; put the key in the Git-ignored
+`.vscode/settings.json` as `captionBotKey`, never in this file.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. Most routes answer only someone
+connected to the call: join it from the call page first (`/calls/?group=<id>`), signed in as the same person.
+
+@pageOrigin = http://localhost:4500
+@callId = 1
+
+### 1. Sign in
+
+# @name loginTools
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Captions on (a moderator in a Galène call) -> 200 {on, language}; mesh -> 409 CAPTIONS_NEED_GALENE
+
+POST {{baseUrl}}/api/calls/{{callId}}/captions
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "on": true, "language": "en" }
+
+### 3. The caption bot: rooms with captions on and a supervisor connected
+
+GET {{baseUrl}}/api/calls/captions/rooms
+X-Caption-Bot-Key: {{captionBotKey}}
+
+### 4. The caption bot: a pass whose only permission is caption -> 409 WAITING_FOR_SUPERVISOR without a teacher
+
+POST {{baseUrl}}/api/calls/captions/pass
+X-Caption-Bot-Key: {{captionBotKey}}
+Content-Type: application/json
+
+{ "callId": {{callId}} }
+
+### 5. Mute everyone's pointer and ink (a moderator in the call) -> 200 {muted: true}
+
+POST {{baseUrl}}/api/calls/{{callId}}/pointer/mute
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 6. Unmute
+
+POST {{baseUrl}}/api/calls/{{callId}}/pointer/unmute
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 7. Share code: a snapshot through the relay's code channel -> 204 (413 TOO_LARGE past calls.code.max-bytes)
+
+POST {{baseUrl}}/api/calls/relay
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "callId": {{callId}}, "channel": "code", "payload": { "language": "java", "title": "Loops", "line": 3, "text": "for (int i = 0; i < 3; i++) {\n  System.out.println(i);\n}" } }
+
+### 8. The latest shared code, for a late joiner -> 200, or 204 while nobody shares
+
+GET {{baseUrl}}/api/calls/{{callId}}/code
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 9. Stop sharing code (the sharer or a moderator) -> 204
+
+DELETE {{baseUrl}}/api/calls/{{callId}}/code
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 10. Take notes (a moderator in the call) -> 200 {running: true, ok: []}
+
+POST {{baseUrl}}/api/calls/{{callId}}/notes/start
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 11. The presenter OKs their screen being in the notes
+
+POST {{baseUrl}}/api/calls/{{callId}}/notes/ok
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 12. Save the notes (a moderator) -> 200 {recordId}; a still of a screen without its OK -> 403 NOT_OKAYED
+
+# @name saveNotes
+POST {{baseUrl}}/api/calls/{{callId}}/notes/save
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "headings": [{ "at": "2026-12-17T18:00:00Z", "text": "Arrays" }], "stills": [] }
+
+### 13. Read the record
+
+GET {{baseUrl}}/api/calls/room-notes/{{saveNotes.response.body.recordId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 14. Delete the record (the teacher who saved it, or an admin) -> 204
+
+DELETE {{baseUrl}}/api/calls/room-notes/{{saveNotes.response.body.recordId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 15. Play a video on the TV (a moderator) -> 200; another site -> 400 VIDEO_LINK_NOT_ALLOWED
+
+PUT {{baseUrl}}/api/calls/{{callId}}/video
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "link": "https://www.youtube.com/watch?v=M7lc1UVf-VE&t=1m30s" }
+
+### 16. The remote: pause at 95 s, volume 60 (at most 2 a second)
+
+POST {{baseUrl}}/api/calls/{{callId}}/video/state
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "playing": false, "position": 95, "volume": 60 }
+
+### 17. Stop the video -> 204
+
+DELETE {{baseUrl}}/api/calls/{{callId}}/video
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 18. The wall: a tile and a watch pass per live call (staff, at most calls.wall.max-rooms)
+
+POST {{baseUrl}}/api/calls/wall/passes
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "callIds": [{{callId}}] }
+
+### 19. Listen to one call on the wall
+
+POST {{baseUrl}}/api/calls/wall/listen
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{ "callId": {{callId}} }
+
+### 20. Leave the wall -> 204
+
+DELETE {{baseUrl}}/api/calls/wall
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 21. The live calls I am in, for Share this box on a lesson's runner
+
+GET {{baseUrl}}/api/calls/live/mine
+Origin: {{pageOrigin}}
+X-Origin: client
