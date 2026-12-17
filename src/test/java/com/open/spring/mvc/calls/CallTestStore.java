@@ -256,6 +256,11 @@ public final class CallTestStore {
         return connections;
     }
 
+    /** What carries this store's calls: Galene's moderators, or the mesh relay in a mesh store. */
+    public CallMedia transport() {
+        return galene != null ? galene : mesh;
+    }
+
     /** Adds a feature's bean (a section, a relay channel, a rule...) for the call services to find; returns the store. */
     public CallTestStore with(Object bean) {
         kit.add(bean);

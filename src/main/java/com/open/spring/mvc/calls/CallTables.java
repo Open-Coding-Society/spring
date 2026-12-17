@@ -5,12 +5,12 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** What the calls table initializers share: the same SQL has to run on SQLite and on MySQL. */
-final class CallTables {
+public final class CallTables {
 
     private CallTables() {
     }
 
-    static boolean isMySql(JdbcTemplate jdbcTemplate) {
+    public static boolean isMySql(JdbcTemplate jdbcTemplate) {
         try {
             String product = jdbcTemplate.execute(
                     (ConnectionCallback<String>) connection -> connection.getMetaData().getDatabaseProductName());
@@ -21,11 +21,11 @@ final class CallTables {
         }
     }
 
-    static String idColumn(boolean mySql) {
+    public static String idColumn(boolean mySql) {
         return mySql ? "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY" : "id INTEGER PRIMARY KEY AUTOINCREMENT";
     }
 
-    static String timestampType(boolean mySql) {
+    public static String timestampType(boolean mySql) {
         return mySql ? "DATETIME(6)" : "TIMESTAMP";
     }
 }
