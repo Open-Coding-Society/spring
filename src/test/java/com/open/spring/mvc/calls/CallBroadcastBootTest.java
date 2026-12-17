@@ -61,7 +61,12 @@ class CallBroadcastBootTest {
             assertThat(context.getBean(CallKit.class).feedSections()).anyMatch(CallBroadcastFeedSection.class::isInstance);
             assertThat(context.getBeansOfType(CallKeyRoute.class).values()).anyMatch(CallBroadcastWatchKeyRoute.class::isInstance);
             Map<String, Object> features = context.getBean(CallSettingsService.class).forEveryone().features();
-            assertThat(features).containsEntry("broadcasts.enabled", false).containsEntry("broadcasts.station-enabled", false);
+            assertThat(features).containsEntry("broadcasts.enabled", false).containsEntry("broadcasts.station-enabled", false)
+                    .doesNotContainKey("broadcasts.station-max-minutes");
+            // Members also get the numbers the station panel counts and offers with.
+            assertThat(context.getBean(CallSettingsService.class).forMembers().features())
+                    .containsEntry("broadcasts.title-length", 40).containsEntry("broadcasts.card-length", 90)
+                    .containsEntry("broadcasts.station-max-minutes", 10);
         });
     }
 
