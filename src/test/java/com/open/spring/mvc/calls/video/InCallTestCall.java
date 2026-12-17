@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -78,11 +79,12 @@ public final class InCallTestCall {
         store.connections.joined(roomName(), "c-" + person.getUid(), participant.identity());
     }
 
-    /** MockMvc over these controllers, with the calls advice and JSON as Spring wires them. */
+    /** MockMvc over these controllers, with the calls advice, JSON and bytes (a still) as Spring wires them. */
     public InCallTestCall serve(Object... controllers) {
         mvc = MockMvcBuilders.standaloneSetup(controllers)
                 .setControllerAdvice(store.exceptionHandler())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
+                .setMessageConverters(new ByteArrayHttpMessageConverter(),
+                        new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
                 .build();
         return this;
     }
