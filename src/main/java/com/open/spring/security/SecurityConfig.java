@@ -290,6 +290,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/calls/displays").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/calls/displays/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/calls/displays/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // Broadcasts: a paired TV's watch pass, and the teacher's console and request desk. A
+                        // student's own station requests stay with members (the default); each handler checks again.
+                        .requestMatchers(HttpMethod.POST, "/api/calls/broadcasts/watch").hasAuthority("ROLE_CALL_DISPLAY")
+                        .requestMatchers(HttpMethod.GET, "/api/calls/broadcasts", "/api/calls/broadcasts/requests").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/calls/broadcasts", "/api/calls/broadcasts/*/pass", "/api/calls/broadcasts/*/end",
+                                "/api/calls/broadcasts/requests/*/approve").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/calls/displays/*/channels").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =========================================================
 
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
@@ -369,6 +376,14 @@ public class SecurityConfig {
         policy.put("GET /api/calls/displays", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("PUT /api/calls/displays/*", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("DELETE /api/calls/displays/*", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/broadcasts/watch", "ROLE_CALL_DISPLAY");
+        policy.put("GET /api/calls/broadcasts", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/calls/broadcasts/requests", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/broadcasts", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/broadcasts/*/pass", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/broadcasts/*/end", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/broadcasts/requests/*/approve", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("PUT /api/calls/displays/*/channels", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }

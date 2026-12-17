@@ -157,8 +157,8 @@ documented key binds). Set any of these in `.env` to change it. Calls need none 
 on mesh.
 
 The defaults are the safe ones. A student's screen goes on a room display only after they tap Allow,
-every time. Pairing classroom TVs is off, and so are media broadcasts (`calls.broadcasts.enabled`),
-guests (`calls.guests.watch-enabled`, `calls.guests.speakers-enabled`), captions
+every time. Pairing classroom TVs is off, and so are media broadcasts (`calls.broadcasts.enabled`), the
+student TV station (`calls.broadcasts.station-enabled`), guests (`calls.guests.watch-enabled`, `calls.guests.speakers-enabled`), captions
 (`calls.captions.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen
 (`calls.watch.students-allowed`). Team events stay visible to anyone signed in
 (`calendar.team-events-visible-to=SIGNED_IN`). Video of shared screens on a classroom TV, and media
@@ -199,6 +199,14 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.room-device.enabled` | `false` | Whether a paired room TV's camera and mic may join its room's call as the room ([calls-room-device.md](calls-room-device.md)). Each TV stays off until the teacher who paired it turns it on. |
 | `calls.feed.min-poll-seconds` | `5` | How often a paired TV asks for its feed (plus up to half a second). |
 | `calls.displays.pass-poll-seconds` | `2` | How often a TV may ask for its pass, so pairing shows within two seconds. |
+| `calls.broadcasts.enabled` | `false` | Broadcasts: the console at `/calls/broadcasts/`, its Calls home card and the TVs' takeover ([calls-broadcasts.md](calls-broadcasts.md)). Off: every `/api/calls/broadcasts` route answers 404 `BROADCASTS_OFF`. A broadcast goes only to paired screens, so pairing must be on too. |
+| `calls.broadcasts.station-enabled` | `false` | The student TV station: students ask for a segment from their group's call, and nothing goes on until a teacher approves it. Needs `calls.broadcasts.enabled`. |
+| `calls.broadcasts.max-live` | `4` | The most broadcasts on air at once at the school; the next one gets 409 `TOO_MANY_BROADCASTS`. |
+| `calls.broadcasts.max-minutes` | `60` | A teacher's broadcast ends on its own after this long. |
+| `calls.broadcasts.station-max-minutes` | `10` | The longest segment a student can ask for. |
+| `calls.broadcasts.ingest-group` | empty | The Galène group an encoder (OBS) sends to over WHIP, the same name as Galène's `GALENE_INGEST_GROUP`. Empty: the Encoder source is off (409 `INGEST_OFF`). |
+| `calls.broadcasts.title-length`, `calls.broadcasts.card-length` | `40`, `90` | The longest broadcast title and card line, so both read across a room. |
+| `calls.broadcasts.source-grace-seconds` | `30` | A screen, camera or encoder broadcast ends this long after its source stops sending. |
 | `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
 | `calls.relay.code-per-second` | `1` | The same for the code channel. |
 | `calls.relay.hand-per-second` | `2` | The same for raised hands. |
@@ -208,6 +216,10 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
 | `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
+
+The `calls.broadcasts.*` keys bind to `CallBroadcastSettings`, with the defaults in its fields. They are not in
+`application.properties`, and must not be added there: `CallsPropertiesBinderTest` binds every `calls.*` key in that
+file strictly to `CallsProperties`, which has no broadcasts part. Set them in `.env` like the rest.
 
 A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
 the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is
