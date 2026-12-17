@@ -33,9 +33,12 @@ room, after `CallApiRestController.signedIn` checks the switch and that the requ
 
 | Method | Path | Who | Answers |
 |---|---|---|---|
-| GET | `/api/calls/{id}/stage` | anyone allowed in the room | 200 `{canRun, stage}` (`stage` null when there is none); 403 `NOT_A_MEMBER` |
-| PUT | `/api/calls/{id}/stage/lineup` | moderators | 200 `{canRun, stage}`; 400 `LINEUP_TOO_LONG`, `invalid_body`; 403 `NOT_A_MODERATOR` |
-| POST | `/api/calls/{id}/stage/{action}` | moderators | 200 `{canRun, stage}`; 409 `NOT_ON_STAGE`; 404 `UNKNOWN_ACTION`; 403 `NOT_A_MODERATOR` |
+| GET | `/api/calls/{id}/stage` | anyone allowed in the room | 200 `{canRun, stage, serverTime}` (`stage` null when there is none); 403 `NOT_A_MEMBER` |
+| PUT | `/api/calls/{id}/stage/lineup` | moderators | 200 `{canRun, stage, serverTime}`; 400 `LINEUP_TOO_LONG`, `invalid_body`; 403 `NOT_A_MODERATOR` |
+| POST | `/api/calls/{id}/stage/{action}` | moderators | 200 `{canRun, stage, serverTime}`; 409 `NOT_ON_STAGE`; 404 `UNKNOWN_ACTION`; 403 `NOT_A_MODERATOR` |
+
+`serverTime` is Spring's time when it answered (ISO-8601). The phone clicker (`/calls/clicker/`) isn't
+in the call, so it has no room envelope to set its clock by; it times the slot from this instead.
 
 The lineup is `[{id?, label, identity, minutes, topic}]`:
 

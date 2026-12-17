@@ -143,6 +143,17 @@ class CallStageServiceTest {
     }
 
     @Test
+    void everyAnswerCarriesSpringsTimeSoAPhoneCanTimeTheSlotByIt() {
+        StageTestCall call = StageTestCall.galene();
+        String now = call.store.scheduler.clock.instant().toString();
+
+        assertEquals(now, call.stage.view(call.ada, call.id()).serverTime());
+        assertEquals(now, call.stage.lineup(call.teacher, call.id(), lineup(team("Team Comet", 4))).serverTime());
+        assertEquals(now, call.stage.act(call.teacher, call.id(), "start").serverTime());
+        assertEquals(now, call.stage.act(call.teacher, call.id(), "clear").serverTime());
+    }
+
+    @Test
     void anUnknownActionIsNotFound() {
         StageTestCall call = StageTestCall.galene();
 

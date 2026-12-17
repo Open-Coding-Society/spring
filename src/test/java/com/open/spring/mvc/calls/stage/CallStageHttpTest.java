@@ -61,6 +61,7 @@ class CallStageHttpTest {
                 + "{\"label\":\"Team Nova\",\"minutes\":2,\"topic\":\"/capstone/nova/\"}]")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.canRun").value(true))
+                .andExpect(jsonPath("$.serverTime").isString())
                 .andExpect(jsonPath("$.stage.lineup[0].label").value("Team Comet"))
                 .andExpect(jsonPath("$.stage.lineup[1].topic").value("/capstone/nova/"))
                 .andExpect(jsonPath("$.stage.current").value(-1));

@@ -90,8 +90,12 @@ public class CallStageService {
     public record View(long v, List<Entry> lineup, int current, String startedAt, String endsAt, boolean blank,
             String startsAt, Feedback feedback, Finished finished) {}
 
-    /** What the routes answer: whether the asker may run the show, and the stage (null when it has none). */
-    public record Answer(boolean canRun, View stage) {}
+    /**
+     * What the routes answer: whether the asker may run the show, the stage (null when it has none), and
+     * Spring's time when it answered, so a page that isn't in the call (the phone clicker) times the
+     * slot by Spring's clock rather than its own.
+     */
+    public record Answer(boolean canRun, View stage, String serverTime) {}
 
     /** A slot on the TV: its label (null when it has none) and its place in the lineup, from 1. */
     public record TvSlot(String label, int position) {}
@@ -166,7 +170,7 @@ public class CallStageService {
     /** GET .../stage: the stage for anyone allowed in the room, 403 NOT_A_MEMBER otherwise. */
     public Answer view(Person person, long callId) {
         CallRoomEntity room = rooms.find(person, callId);
-        return new Answer(isModerator(person), state(room.getRoomName()).orElse(null));
+        return answer(isModerator(person), state(room.getRoomName()).orElse(null));
     }
 
     /**
@@ -210,7 +214,7 @@ public class CallStageService {
             return view(show);
         });
         directory.publish(roomName);
-        return new Answer(true, after);
+        return answer(true, after);
     }
 
     /**
@@ -227,7 +231,7 @@ public class CallStageService {
         if ("clear".equals(action)) {
             clear(roomName);
             directory.publish(roomName);
-            return new Answer(true, null);
+            return answer(true, null);
         }
         View after = locked(roomName, false, show -> {
             if (show == null) {
@@ -244,7 +248,7 @@ public class CallStageService {
             return view(show);
         });
         directory.publish(roomName);
-        return new Answer(true, after);
+        return answer(true, after);
     }
 
     // Runs change on the room's show (made first when make is true, else null when there is none) with its
@@ -517,6 +521,10 @@ public class CallStageService {
     }
 
     // ---- checks ----
+
+    private Answer answer(boolean canRun, View stage) {
+        return new Answer(canRun, stage, clock.instant().toString());
+    }
 
     private CallRoomEntity runnable(Person moderator, long callId) {
         if (!isModerator(moderator)) {

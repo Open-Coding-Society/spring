@@ -39,7 +39,7 @@ Accept: application/json
   "contextKey": "{{groupId}}"
 }
 
-### 3. Read the stage -> 200 {canRun: true, stage: null}
+### 3. Read the stage -> 200 {canRun: true, stage: null, serverTime}
 
 GET {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage
 Origin: {{pageOrigin}}
@@ -99,7 +99,7 @@ Accept: application/json
   {"label": "Team Vega", "minutes": 3}
 ]
 
-### 10. Clear -> 200 {canRun: true, stage: null}
+### 10. Clear -> 200 {canRun: true, stage: null, serverTime}
 
 POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/clear
 Origin: {{pageOrigin}}
