@@ -254,6 +254,8 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.advice.github-api` | `https://api.github.com` | Where commits are read. A test setup may name a stub on this machine (`http://127.0.0.1:<port>`); any other value stops Spring at startup. |
 | `matching.mentor-capacity` | `2` | The most teams match night gives one mentor ([match-night.md](match-night.md)). |
 | `matching.max-ranked` | `10` | The most teams or mentors one sheet may rank; more is 400 `TOO_MANY_RANKED`. |
+| `capstone.andon.wall-refresh-seconds` | `15` | How often the team pulse wall and a team room's Pulse read the lights again (5-300). `GET /api/andon` hands it to the page as `refreshSeconds` ([andon.md](andon.md)). |
+| `capstone.andon.history-days` | `120` | Days of light changes `capstone_andon` keeps for `GET /api/andon/history` (1-3650); older rows go on the next change. |
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
 | `calendar.team-events-visible-to` (`CALENDAR_TEAMEVENTSVISIBLETO`) | `SIGNED_IN` | Who sees a team's calendar events. `SIGNED_IN`: everyone signed in, today's calendar. `MEMBERS`: the team's members, teachers and admins, on every `/api/calendar` read ([calendar-team-visibility.md](calendar-team-visibility.md)). Mort hasn't decided (question 5); the default keeps today's calendar. |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |

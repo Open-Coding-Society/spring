@@ -293,6 +293,10 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.advice.github-api=https://api.github.com
 # matching.mentor-capacity=2
 # matching.max-ranked=10
+# Capstone team pulse (docs/andon.md, docs/team-handoff.md). Its own bean, not CallsProperties:
+# set one only to change it.
+# capstone.andon.wall-refresh-seconds=15
+# capstone.andon.history-days=120
 ```
 
 ### Personal AI keys and grading

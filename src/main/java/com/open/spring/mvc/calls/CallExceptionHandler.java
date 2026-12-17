@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.open.spring.mvc.capstone.advice.AdvicePackage;
+import com.open.spring.mvc.capstone.andon.AndonPackage;
+import com.open.spring.mvc.capstone.handoff.TeamHandoffPackage;
 import com.open.spring.mvc.capstone.matching.MatchingPackage;
 
 /**
@@ -28,7 +30,8 @@ import com.open.spring.mvc.capstone.matching.MatchingPackage;
  * calls.enabled is false every answer is the same 404 calls_disabled, even to a request the guard or the
  * JSON parser would refuse.
  */
-@RestControllerAdvice(basePackageClasses = { CallsPackage.class, AdvicePackage.class, MatchingPackage.class })
+@RestControllerAdvice(basePackageClasses = { CallsPackage.class, AdvicePackage.class, MatchingPackage.class,
+        AndonPackage.class, TeamHandoffPackage.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CallExceptionHandler {
 

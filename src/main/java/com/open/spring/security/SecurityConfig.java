@@ -313,6 +313,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/calls/quiz-sets/*/approve").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/calls/quiz/cards").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/calls/quiz/cards").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // Capstone team pulse and handoff: the teacher's On my way, the light history and linking a
+                        // handoff to the next team are staff routes; the rest stay with members (the default). Each
+                        // handler checks again (staff, or a student on the team).
+                        .requestMatchers(HttpMethod.GET, "/api/andon/history").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/andon/*/acknowledge", "/api/capstone/handoff/*/inherit").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =========================================================
 
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
@@ -418,6 +423,9 @@ public class SecurityConfig {
         policy.put("POST /api/calls/quiz-sets/*/approve", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("GET /api/calls/quiz/cards", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("PUT /api/calls/quiz/cards", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/andon/history", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/andon/*/acknowledge", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/capstone/handoff/*/inherit", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }
