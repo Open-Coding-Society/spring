@@ -281,6 +281,18 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.purposes=meeting,standup,board
 # calls.school-timezone=America/Los_Angeles
 # calls.trusted-proxies=127.0.0.1,::1
+# Mentor tools (docs/mentor-hours.md, docs/help-line.md, docs/advice-receipts.md, docs/match-night.md).
+# Their own beans, not CallsProperties: set one as an override only to change it.
+# mentor-hours.min-minutes=5
+# calls.mentors.visit-minutes=20
+# calls.mentors.max-visits=1
+# calls.advice.github-token=
+# calls.advice.github-per-hour=50
+# calls.advice.cache-minutes=10
+# calls.advice.max-commits=50
+# calls.advice.github-api=https://api.github.com
+# matching.mentor-capacity=2
+# matching.max-ranked=10
 ```
 
 ### Personal AI keys and grading

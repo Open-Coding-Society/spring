@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.open.spring.mvc.capstone.advice.AdvicePackage;
+import com.open.spring.mvc.capstone.matching.MatchingPackage;
+
 /**
  * Every /api/calls refusal as {"reason": ...}, so the call page reads one field. It runs before the
  * app-wide advice and only for controllers in the packages its marker classes name: CallsPackage covers
@@ -25,7 +28,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * calls.enabled is false every answer is the same 404 calls_disabled, even to a request the guard or the
  * JSON parser would refuse.
  */
-@RestControllerAdvice(basePackageClasses = { CallsPackage.class })
+@RestControllerAdvice(basePackageClasses = { CallsPackage.class, AdvicePackage.class, MatchingPackage.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CallExceptionHandler {
 

@@ -244,6 +244,16 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.quiz.poll-ms` | `1500` | How often a phone asks for the class quiz ([calls-quiz.md](calls-quiz.md)); it waits longer while Spring is busy. The quiz needs no switch: it runs only in a class's call, for its moderators. |
 | `calls.quiz.max-questions` | `30` | The most questions in a quiz set. |
 | `calls.quiz.max-seconds` | `120` | The longest a question stays open. |
+| `mentor-hours.min-minutes` | `5` | The fewest minutes a mentor must be in a call while a teacher is connected for the call to count as a mentor hour (a pending row a teacher approves on `/calls/mentor-hours/`) ([mentor-hours.md](mentor-hours.md)). |
+| `calls.mentors.visit-minutes` | `20` | How long a help-line Visit lets a mentor into the team's call. The teacher rule still holds: the mentor waits in the lobby until a teacher is in ([help-line.md](help-line.md)). |
+| `calls.mentors.max-visits` | `1` | Visits one mentor may have open at once; more is 409 `TOO_MANY_VISITS`. |
+| `calls.advice.github-token` | blank | Held: a token would need a GitHub account for the server. Sent only when set, never logged ([advice-receipts.md](advice-receipts.md)). |
+| `calls.advice.github-per-hour` | `50` | Uncached GitHub requests the whole server may make in any hour (GitHub allows 60 without a token). The next refresh is 503 `GITHUB_LIMIT` with `Retry-After`. |
+| `calls.advice.cache-minutes` | `10` | How long a repo's commits are kept before a refresh asks GitHub again. |
+| `calls.advice.max-commits` | `50` | The latest commits one refresh reads (at most 100). |
+| `calls.advice.github-api` | `https://api.github.com` | Where commits are read. A test setup may name a stub on this machine (`http://127.0.0.1:<port>`); any other value stops Spring at startup. |
+| `matching.mentor-capacity` | `2` | The most teams match night gives one mentor ([match-night.md](match-night.md)). |
+| `matching.max-ranked` | `10` | The most teams or mentors one sheet may rank; more is 400 `TOO_MANY_RANKED`. |
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
 | `calendar.team-events-visible-to` (`CALENDAR_TEAMEVENTSVISIBLETO`) | `SIGNED_IN` | Who sees a team's calendar events. `SIGNED_IN`: everyone signed in, today's calendar. `MEMBERS`: the team's members, teachers and admins, on every `/api/calendar` read ([calendar-team-visibility.md](calendar-team-visibility.md)). Mort hasn't decided (question 5); the default keeps today's calendar. |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
