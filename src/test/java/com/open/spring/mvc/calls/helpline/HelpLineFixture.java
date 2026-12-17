@@ -94,6 +94,12 @@ final class HelpLineFixture implements AutoCloseable {
                 .build();
     }
 
+    /** The help line in a context without Help Desk or the capstone group map (the calls boot slice). */
+    HelpLineService withoutHelpDesk() {
+        return new HelpLineService(null, store, visits, properties, calls.groups, null, null, calls.groupChats,
+                calls.rooms, calls.rules, calls.scheduler.clock);
+    }
+
     /** An open Help Desk request of this student in this course, asked this many minutes ago. */
     String ask(String uid, String course, int minutesAgo, String urgency) {
         HelpRequestEntity request = new HelpRequestEntity();

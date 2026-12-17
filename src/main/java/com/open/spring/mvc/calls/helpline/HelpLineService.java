@@ -8,9 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,28 +49,39 @@ public class HelpLineService {
     // Help Desk's board marks the viewer's own requests; the TV is no one.
     private static final Person NO_VIEWER = new Person();
 
-    private final HelpDeskService helpDesk;
+    // Read lazily: calls boot on their own (CallsBootTest), and the help line answers 503 HELP_DESK_UNAVAILABLE
+    // in a context that has no Help Desk or capstone group map, while the TV simply shows no help line.
+    private final Supplier<HelpDeskService> helpDesk;
     private final HelpLineStore store;
     private final HelpLineVisits visits;
     private final HelpLineProperties properties;
     private final GroupsJpaRepository groups;
     private final MentorAccess mentors;
-    private final CapstoneGroupMap teams;
+    private final Supplier<CapstoneGroupMap> teams;
     private final GroupChatRealtimeService chats;
     private final CallRoomJpaRepository rooms;
     private final CallRules rules;
     private final Clock clock;
 
     @Autowired
-    public HelpLineService(HelpDeskService helpDesk, HelpLineStore store, HelpLineVisits visits,
-            HelpLineProperties properties, GroupsJpaRepository groups, MentorAccess mentors, CapstoneGroupMap teams,
-            GroupChatRealtimeService chats, CallRoomJpaRepository rooms, CallRules rules) {
-        this(helpDesk, store, visits, properties, groups, mentors, teams, chats, rooms, rules, Clock.systemUTC());
+    public HelpLineService(ObjectProvider<HelpDeskService> helpDesk, HelpLineStore store, HelpLineVisits visits,
+            HelpLineProperties properties, GroupsJpaRepository groups, MentorAccess mentors,
+            ObjectProvider<CapstoneGroupMap> teams, GroupChatRealtimeService chats, CallRoomJpaRepository rooms,
+            CallRules rules) {
+        this(helpDesk::getIfAvailable, store, visits, properties, groups, mentors, teams::getIfAvailable, chats, rooms,
+                rules, Clock.systemUTC());
     }
 
     public HelpLineService(HelpDeskService helpDesk, HelpLineStore store, HelpLineVisits visits,
             HelpLineProperties properties, GroupsJpaRepository groups, MentorAccess mentors, CapstoneGroupMap teams,
             GroupChatRealtimeService chats, CallRoomJpaRepository rooms, CallRules rules, Clock clock) {
+        this(() -> helpDesk, store, visits, properties, groups, mentors, () -> teams, chats, rooms, rules, clock);
+    }
+
+    private HelpLineService(Supplier<HelpDeskService> helpDesk, HelpLineStore store, HelpLineVisits visits,
+            HelpLineProperties properties, GroupsJpaRepository groups, MentorAccess mentors,
+            Supplier<CapstoneGroupMap> teams, GroupChatRealtimeService chats, CallRoomJpaRepository rooms, CallRules rules,
+            Clock clock) {
         this.helpDesk = helpDesk;
         this.store = store;
         this.visits = visits;
@@ -108,7 +121,7 @@ public class HelpLineService {
         } catch (RuntimeException e) {
             return Optional.empty();
         }
-        if (code == null) {
+        if (code == null || helpDesk.get() == null) {
             return Optional.empty();
         }
         List<Map<String, Object>> line = waiting(NO_VIEWER, code, false);
@@ -132,7 +145,7 @@ public class HelpLineService {
             throw new CallException(HttpStatus.CONFLICT, "NOT_WAITING");
         }
         Groups group = groups.findById(groupId).orElseThrow(() -> new CallException(HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND"));
-        if (!teams.all().containsValue(group.getName())) {
+        if (!teams().all().containsValue(group.getName())) {
             throw new CallException(HttpStatus.BAD_REQUEST, "NOT_A_TEAM");
         }
         boolean onTeam = groups.findMembersOf(groupId).stream()
@@ -190,7 +203,7 @@ public class HelpLineService {
 
     // The open team requests in Help Desk's own order (most urgent, then longest waiting), not yet visited.
     private List<Map<String, Object>> waiting(Person viewer, String code, boolean withIds) {
-        List<RequestView> open = helpDesk.board(viewer, HelpDeskRules.Status.OPEN, code, null);
+        List<RequestView> open = helpDesk().board(viewer, HelpDeskRules.Status.OPEN, code, null);
         Map<String, HelpLineTicket> tickets = store.byRequests(open.stream().map(RequestView::id).toList());
         long now = clock.millis();
         List<Map<String, Object>> line = new ArrayList<>();
@@ -237,7 +250,7 @@ public class HelpLineService {
 
     private RequestView request(Person viewer, String requestId) {
         try {
-            return helpDesk.view(viewer, cleanId(requestId));
+            return helpDesk().view(viewer, cleanId(requestId));
         } catch (ResponseStatusException e) {
             if (e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
                 throw new CallException(HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
@@ -259,5 +272,21 @@ public class HelpLineService {
         } catch (RuntimeException e) {
             throw new CallException(HttpStatus.BAD_REQUEST, "BAD_COURSE");
         }
+    }
+
+    private HelpDeskService helpDesk() {
+        HelpDeskService service = helpDesk.get();
+        if (service == null) {
+            throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "HELP_DESK_UNAVAILABLE");
+        }
+        return service;
+    }
+
+    private CapstoneGroupMap teams() {
+        CapstoneGroupMap map = teams.get();
+        if (map == null) {
+            throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "HELP_DESK_UNAVAILABLE");
+        }
+        return map;
     }
 }

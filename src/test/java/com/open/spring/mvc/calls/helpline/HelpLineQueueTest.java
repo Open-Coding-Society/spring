@@ -2,6 +2,7 @@ package com.open.spring.mvc.calls.helpline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,11 +15,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.open.spring.mvc.calls.CallContextType;
+import com.open.spring.mvc.calls.CallException;
 import com.open.spring.mvc.calls.CallRoomEntity;
 import com.open.spring.mvc.calls.CallTestStore;
+import com.open.spring.mvc.person.Person;
 
 /**
  * The help line's queue and its TV section: team requests waiting in a course, by ticket number and team
@@ -128,5 +132,17 @@ class HelpLineQueueTest {
         line.requests.values().forEach(request -> request.setStatus("RESOLVED"));
         CallRoomEntity csa = CallRoomEntity.forContext(CallContextType.COURSE, "CSA", "callteacher");
         assertTrue(line.feed.feedFor(csa, line.now(), true).isEmpty());
+    }
+
+    @Test
+    void withoutHelpDeskTheLineSaysSoAndTheTvShowsNothing() {
+        HelpLineService alone = line.withoutHelpDesk();
+        Person student = line.calls.people.findByUid("callstudent1");
+
+        CallException refused = assertThrows(CallException.class, () -> alone.queue(student, "csa"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, refused.getStatus());
+        assertEquals("HELP_DESK_UNAVAILABLE", refused.getReason());
+        CallRoomEntity csa = CallRoomEntity.forContext(CallContextType.COURSE, "CSA", "callteacher");
+        assertTrue(new HelpLineFeedSection(alone).feedFor(csa, line.now(), true).isEmpty());
     }
 }
