@@ -76,7 +76,7 @@ whatever that setting lists.
 | `POST /api/calls/guests/join` | anyone, from an OCS page | `{token}`: `{media, url, group, token, expiresIn, canModerate: false, callId, key, identity, iceServers, endsAt}` (`key` and `iceServers` under mesh only). 409 `WAITING_FOR_SUPERVISOR`, `INVITE_EARLY` or `PAUSED`. |
 | `POST /api/calls/guests/mesh/{join,hello,beat,signal,state,leave}` | a guest key | The mesh steps of `/api/calls/{id}/mesh/*` for the guest's own identity in the invite's room. 401 `INVITE_EXPIRED` for any other key, 503 `MEDIA_UNAVAILABLE` under Galène. |
 | `POST /api/calls/guest-codes` | a moderator of every booth | `{eventSlug, roomIds, hours?, mediaReleaseOnFile: true}`: 200 `{id, code, eventSlug, roomIds, expiresAt}`, the code this once. 400 `CODE_NOT_VALID`: slug `[a-z0-9-]`, 1 to 20 rooms, 1 to `code-hours` hours. |
-| `GET /api/calls/guest-codes` | a moderator | Their open codes; never the codes. |
+| `GET /api/calls/guest-codes?event=` | a moderator | Their open codes (one event's with `event`); never the codes. |
 | `DELETE /api/calls/guest-codes/{id}` | its maker, or staff | 204; its guests stop watching. |
 | `POST /api/calls/guests/booths` | a door code | `{eventSlug, expiresAt, media, maxPerRoom, booths: [{roomId, title, live, teacher, showing, watching}]}`. |
 | `POST /api/calls/guests/watch` | a door code | `{roomId}`: a watch pass for that booth's screen subgroup. 403 `NOT_A_BOOTH`, 409 `WAITING_FOR_SUPERVISOR` or `WATCH_FULL`, 503 `MEDIA_UNAVAILABLE`. |

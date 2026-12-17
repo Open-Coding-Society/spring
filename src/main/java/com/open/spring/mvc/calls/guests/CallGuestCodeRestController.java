@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.open.spring.mvc.calls.CallApiRestController;
@@ -48,8 +49,9 @@ public class CallGuestCodeRestController {
     }
 
     @GetMapping("/api/calls/guest-codes")
-    public List<CallGuestCodes.CodeView> list(Authentication authentication, HttpServletRequest request) {
-        return codes.list(calls.signedIn(authentication, request));
+    public List<CallGuestCodes.CodeView> list(@RequestParam(required = false) String event,
+            Authentication authentication, HttpServletRequest request) {
+        return codes.list(calls.signedIn(authentication, request), event);
     }
 
     @DeleteMapping("/api/calls/guest-codes/{id:\\d+}")

@@ -140,6 +140,19 @@ class CallGuestCodesTest {
     }
 
     @Test
+    void aModeratorListsOneEventsCodes() throws Exception {
+        build(new CallTestStore());
+        madeCode();
+        create(teacher, codeBody(true).replace("booth-night", "open-house")).andExpect(status().isOk());
+        mvc.perform(fromPage(get("/api/calls/guest-codes?event=open-house")).principal(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].eventSlug").value("open-house"));
+        mvc.perform(fromPage(get("/api/calls/guest-codes")).principal(teacher))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void aDoorCodeNeedsTheReleasesBoxTheSwitchAndAModerator() throws Exception {
         build(new CallTestStore());
         create(teacher, codeBody(false)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("RELEASES_REQUIRED"));

@@ -158,12 +158,14 @@ public class CallGuestCodes {
         throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "CALLS_UNAVAILABLE");
     }
 
-    /** GET /api/calls/guest-codes: this moderator's codes still open, never the codes themselves. */
-    public List<CodeView> list(Person person) {
+    /** GET /api/calls/guest-codes?event=: this moderator's codes still open (one event's), never the codes. */
+    public List<CodeView> list(Person person, String event) {
         requireOn();
         requireModerator(person);
+        String slug = event == null ? "" : event.trim();
         return table.findByCreatedByUidAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(person.getUid(),
                         clock.instant()).stream()
+                .filter(code -> slug.isEmpty() || slug.equals(code.getEventSlug()))
                 .map(code -> new CodeView(code.getId(), code.getEventSlug(), code.rooms(), code.getExpiresAt()))
                 .toList();
     }
