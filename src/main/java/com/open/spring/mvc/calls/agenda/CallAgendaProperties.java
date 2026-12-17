@@ -10,8 +10,8 @@ import lombok.Data;
 
 /**
  * The limits of a board call's agenda (calls.agenda.* in application.properties): how many sections one
- * may have, and the most minutes one section may run. The page's sections (Pages' data/mentor_hour.yml)
- * stay inside them; Spring refuses anything else with 400 BAD_AGENDA.
+ * may have, and the most minutes one section may run. The page's sections (the agenda panel's entry, Pages'
+ * data/call_panels/agenda.yml) stay inside them; Spring refuses anything else with 400 BAD_AGENDA.
  */
 @Component
 @ConfigurationProperties(prefix = "calls.agenda")

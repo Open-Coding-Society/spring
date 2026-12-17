@@ -49,7 +49,8 @@ public class CallAgendaService {
     public static final String NOT_ON_THE_TEAM = "NOT_ON_THE_TEAM";
     public static final String BAD_AGENDA = "BAD_AGENDA";
 
-    // A section's key, as the page's data/mentor_hour.yml names it: a lowercase word with dashes.
+    // A section's key, as the agenda panel's entry on Pages (data/call_panels/agenda.yml) names it: a
+    // lowercase word with dashes.
     private static final Pattern KEY = Pattern.compile("[a-z][a-z0-9-]{0,31}");
 
     /** One section: its key and its minutes. */
