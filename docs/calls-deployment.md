@@ -194,6 +194,9 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.display.keep-paired-options` | `TODAY` | How long a teacher may keep a TV paired; `TODAY` is the only choice. |
 | `calls.display.open-codes-per-address` | `20` | Codes one address may ask for in a code's life. |
 | `calls.display.open-codes-max` | `500` | Codes waiting at once, from everywhere. |
+| `calls.watch.students-allowed` | `false` | Whether students may watch the room TV's shown screens on their own laptops once a teacher opens the lap screen ([calls-lap-screen.md](calls-lap-screen.md)); staff always may. Galène only. |
+| `calls.watch.max-per-room` | `60` | The most laptops watching one room's lap screen; the next gets 409 `WATCH_FULL`. |
+| `calls.room-device.enabled` | `false` | Whether a paired room TV's camera and mic may join its room's call as the room ([calls-room-device.md](calls-room-device.md)). Each TV stays off until the teacher who paired it turns it on. |
 | `calls.feed.min-poll-seconds` | `5` | How often a paired TV asks for its feed (plus up to half a second). |
 | `calls.displays.pass-poll-seconds` | `2` | How often a TV may ask for its pass, so pairing shows within two seconds. |
 | `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
