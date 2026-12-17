@@ -1,0 +1,149 @@
+### Calls Broadcasts API Tests
+
+This file exercises the routes under `/api/calls/broadcasts`: the console's
+overview, starting a card on the TVs you paired ("On air in 6"), cancelling
+it before the beat, ending one, a presenter's pass, and the student TV
+station (propose, list, approve, cancel). See docs/calls-broadcasts.md.
+
+Broadcasts are off by default. Set `calls.broadcasts.enabled=true`,
+`calls.broadcasts.station-enabled=true` and
+`calls.display.pairing-enabled=true` in the local server's `.env`, and pair
+a TV first (api/calls.http, requests 19 to 27). Without them these answer
+404 `BROADCASTS_OFF` or `pairing_disabled`.
+
+Install the **REST Client** extension in VS Code and select the `local`
+environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
+variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+Each request sends `Origin` and `X-Origin: client`, as OCS pages do. Set
+`groupId` to a group with a room on your server for the station requests.
+
+@pageOrigin = http://localhost:4500
+@groupId = 1
+
+### 1. Sign in
+
+# @name loginBroadcasts
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. The console -> 200 with serverTime, media, limits, sources, your screens, live and ended
+
+GET {{baseUrl}}/api/calls/broadcasts
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 3. A card on every screen you paired -> 200 with startsAt about 6.5 s ahead and cancelUntil 2 s before it
+
+# @name startCard
+POST {{baseUrl}}/api/calls/broadcasts
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "kind": "CARD",
+  "title": "Assembly at 10",
+  "card": { "title": "Assembly at 10", "body": "Gym, bring a pencil" }
+}
+
+### 4. Cancel it before the beat (or end it after) -> 200 with state CANCELLED (or ENDED and how many screens showed it)
+
+POST {{baseUrl}}/api/calls/broadcasts/{{startCard.response.body.broadcast.id}}/end
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. A camera without the release box -> 400 RELEASES_REQUIRED (503 MEDIA_UNAVAILABLE under mesh)
+
+POST {{baseUrl}}/api/calls/broadcasts
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "kind": "CAMERA",
+  "title": "Assembly"
+}
+
+### 6. A camera with releases on file -> 200 (Galène only)
+
+# @name startCamera
+POST {{baseUrl}}/api/calls/broadcasts
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "kind": "CAMERA",
+  "title": "Assembly",
+  "releasesOnFile": true,
+  "audio": true
+}
+
+### 7. Your pass to send the camera into its room -> 200 {url, group: ocs/tv-<id>, token}
+
+POST {{baseUrl}}/api/calls/broadcasts/{{startCamera.response.body.broadcast.id}}/pass
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 8. End the camera -> 200 with state ENDED
+
+POST {{baseUrl}}/api/calls/broadcasts/{{startCamera.response.body.broadcast.id}}/end
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 9. Station: propose a card for your classes' TVs -> 200 with state WAITING
+
+# @name askSegment
+POST {{baseUrl}}/api/calls/broadcasts/requests
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "groupId": {{groupId}},
+  "kind": "CARD",
+  "title": "Robotics demo",
+  "card": { "title": "Robotics demo", "body": "Lunch in room 210" },
+  "minutes": 5,
+  "screens": "COURSE"
+}
+
+### 10. Station: the requests waiting for a teacher -> 200 {serverTime, requests}
+
+GET {{baseUrl}}/api/calls/broadcasts/requests
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 11. Station: approve it -> 200 with the request APPROVED and its broadcast
+
+POST {{baseUrl}}/api/calls/broadcasts/requests/{{askSegment.response.body.request.id}}/approve
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 12. Station: take it back -> 200 (CANCELLED by its student, DECLINED by a teacher, or its broadcast ends)
+
+POST {{baseUrl}}/api/calls/broadcasts/requests/{{askSegment.response.body.request.id}}/cancel
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
