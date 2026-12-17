@@ -20,7 +20,9 @@ each paired TV shows a broadcast in its takeover layer.
 | `calls.broadcasts.source-grace-seconds` | `30` | A screen, camera or encoder broadcast ends this long after its console stops asking about it. |
 
 Pages read `broadcasts.enabled` and `broadcasts.station-enabled` from `GET /api/calls/settings` (and a TV
-from its feed's `features`).
+from its feed's `features`). Members also get `broadcasts.title-length`, `broadcasts.card-length` and
+`broadcasts.station-max-minutes`, the numbers the station panel counts and offers minutes with; the public
+settings carry only the two switches.
 
 Pairing must be on (`calls.display.pairing-enabled=true`): a broadcast goes only to paired screens.
 
