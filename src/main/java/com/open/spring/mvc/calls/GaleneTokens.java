@@ -31,17 +31,22 @@ public final class GaleneTokens {
     private GaleneTokens() {
     }
 
-    /** A pass into one room that may send camera, microphone and screen, and receive everyone's. */
+    /**
+     * A pass into one room that may send camera, microphone and screen, and receive everyone's. It
+     * carries "message" too: Galène refuses a user message without it, and the call's fast frames
+     * (pointer, ink, reactions) are user messages of kind ocs-fast.
+     */
     public static String join(CallsProperties properties, String identity, String room) {
-        return sign(properties, identity, room, List.of("present"));
+        return sign(properties, identity, room, List.of("present", "message"));
     }
 
     /**
      * Spring's pass into a room as its operator, which may send people out and publish the room's
-     * list of people. No person ever gets "op".
+     * list of people. No person ever gets "op". "message" lets its relays (user messages of kind
+     * ocs-relay) through: Galène checks it, not "op", before it passes a user message on.
      */
     static String moderator(CallsProperties properties, String room) {
-        return sign(properties, MODERATOR, room, List.of("op"));
+        return sign(properties, MODERATOR, room, List.of("op", "message"));
     }
 
     // single() keeps "aud" a plain string, the form Galene's tokens use; jjwt's replacement writes an array.

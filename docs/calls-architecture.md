@@ -150,9 +150,10 @@ so the rules read who is really there; if Galène doesn't answer within 5 second
 
 The pass is a JWT signed HS256 with `calls.galene.key`, in Galène's format: `sub` is the person's
 identity (Galène's username for them), `aud` the room's URL on Galène
-(`<calls.galene.url>/group/<group>/<room>/`), `permissions` `["present"]` (send and receive
-video), `iat` and `exp`. Nobody but Spring gets `op`, Galène's operator permission, so no browser
-can kick people, change the room's data or see who is connected from where. The pass lasts
+(`<calls.galene.url>/group/<group>/<room>/`), `permissions` `["present", "message"]` (send and
+receive video, and send the call's fast frames, which are Galène user messages), `iat` and `exp`.
+Nobody but Spring gets `op`, Galène's operator permission, so no browser can kick people, change
+the room's data or see who is connected from where. The pass lasts
 `calls.token-ttl-seconds` (60). Galène checks a pass only when someone joins and can't take one
 back, so Spring checks every join itself (below).
 
@@ -164,7 +165,8 @@ rules name.
 ## During a call
 
 Galène has no webhooks. Instead Spring keeps a WebSocket of its own to each room in use
-(`GaleneModerators`, one `GaleneModerator` per room), joined with an `op` pass made for it. Spring
+(`GaleneModerators`, one `GaleneModerator` per room), joined with an `op` pass made for it (with
+`message`, which Galène checks before it passes on Spring's relays). Spring
 connects when someone asks for a pass, stays while anyone is in the room, and leaves once the room
 is empty and every pass it gave out for it has run out. A connection that drops while people are in
 the room is made again every 3 seconds, 20 times; after that the room counts as empty. When Spring

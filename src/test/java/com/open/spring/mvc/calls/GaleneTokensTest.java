@@ -44,7 +44,8 @@ class GaleneTokensTest {
 
         assertEquals("ident-ada", claims.getSubject());
         assertEquals(Set.of("https://galene.example.test/group/ocs/room-uuid/"), claims.getAudience());
-        assertEquals(List.of("present"), claims.get("permissions"));
+        // message: Galène passes on the call's fast frames (user messages) only from a pass with it.
+        assertEquals(List.of("present", "message"), claims.get("permissions"));
     }
 
     @Test
@@ -61,7 +62,7 @@ class GaleneTokensTest {
 
         assertEquals(GaleneTokens.MODERATOR, claims.getSubject());
         assertEquals(Set.of("https://galene.example.test/group/ocs/room-uuid/"), claims.getAudience());
-        assertEquals(List.of("op"), claims.get("permissions"));
+        assertEquals(List.of("op", "message"), claims.get("permissions"));
     }
 
     @Test

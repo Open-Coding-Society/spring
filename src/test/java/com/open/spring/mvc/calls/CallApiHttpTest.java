@@ -292,7 +292,7 @@ class CallApiHttpTest {
         String identity = CallTestStore.identityOf("ada");
         assertEquals(identity, claims.getSubject());
         assertEquals(java.util.Set.of("https://galene.example.test/group/ocs/" + room + "/"), claims.getAudience());
-        assertEquals(java.util.List.of("present"), claims.get("permissions"));
+        assertEquals(java.util.List.of("present", "message"), claims.get("permissions"));
         // Spring was in the room before it read who is there, and remembers whose pass this is.
         org.mockito.Mockito.verify(store.galene).ready(room);
         assertEquals(new CallParticipant(identity, "ada", java.util.Set.of("ROLE_STUDENT")), store.presence.holderOf(identity));

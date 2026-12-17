@@ -132,7 +132,7 @@ class CallGuestJoinTest {
             Claims claims = Jwts.parser().verifyWith(Keys.hmacShaKeyFor(Base64.getUrlDecoder().decode(CallTestStore.GALENE_KEY)))
                     .build().parseSignedClaims(pass.get("token").asText()).getPayload();
             assertEquals(identity, claims.getSubject());
-            assertEquals(List.of("present"), claims.get("permissions"), "a speaker may send their camera and screen");
+            assertEquals(List.of("present", "message"), claims.get("permissions"), "a speaker may send their camera, screen and the call's fast frames");
             assertTrue(pass.get("key").isNull(), "Galène needs no guest key");
         } else {
             assertEquals(room.getId(), pass.get("callId").asLong());
