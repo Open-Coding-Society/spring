@@ -24,7 +24,8 @@ final class Reading {
     static final String ANONYMOUS = "anonymous";
     static final String NO_ROLE = "no_role";
     /** Every role the application's code uses. */
-    static final List<String> ROLES = List.of("ROLE_ADMIN", "ROLE_ASSIGNMENT_SYNC", "ROLE_MENTOR", "ROLE_STUDENT", "ROLE_TEACHER", "ROLE_USER");
+    static final List<String> ROLES = List.of("ROLE_ADMIN", "ROLE_ASSIGNMENT_SYNC", "ROLE_CALL_CAPTIONS", "ROLE_CALL_DISPLAY",
+            "ROLE_CALL_GUEST", "ROLE_MENTOR", "ROLE_STUDENT", "ROLE_TEACHER", "ROLE_USER");
 
     private static final Pattern CALL = Pattern.compile("^(hasRole|hasAnyRole|hasAuthority|hasAnyAuthority)\\(\\s*((?:'[^']*'|\"[^\"]*\")(?:\\s*,\\s*(?:'[^']*'|\"[^\"]*\"))*)\\s*\\)$");
     private static final Pattern QUOTED = Pattern.compile("'([^']*)'|\"([^\"]*)\"");

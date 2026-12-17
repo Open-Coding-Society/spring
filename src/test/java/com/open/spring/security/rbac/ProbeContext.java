@@ -79,7 +79,9 @@ final class ProbeContext implements AutoCloseable {
     enum Caller {
         ANONYMOUS(null), INVALID_TOKEN(null), EXPIRED_TOKEN("ROLE_USER"), NO_ROLE(null),
         USER("ROLE_USER"), STUDENT("ROLE_STUDENT"), MENTOR("ROLE_MENTOR"), TEACHER("ROLE_TEACHER"),
-        ADMIN("ROLE_ADMIN"), ASSIGNMENT_SYNC("ROLE_ASSIGNMENT_SYNC");
+        ADMIN("ROLE_ADMIN"), ASSIGNMENT_SYNC("ROLE_ASSIGNMENT_SYNC"),
+        // never a person's: the calls key filter gives these to a paired TV's, a guest's and the caption bot's key
+        CALL_DISPLAY("ROLE_CALL_DISPLAY"), CALL_GUEST("ROLE_CALL_GUEST"), CALL_CAPTIONS("ROLE_CALL_CAPTIONS");
 
         final String role;
 

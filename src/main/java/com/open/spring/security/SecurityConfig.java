@@ -3,6 +3,7 @@ package com.open.spring.security;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,9 @@ import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.open.spring.mvc.calls.security.CallKeyAuthenticationFilter;
+import com.open.spring.mvc.calls.security.CallKeyRoute;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -67,6 +71,10 @@ public class SecurityConfig {
 
     @Autowired
     private RateLimitFilter rateLimitFilter;
+
+    // The calls features' key routes (a paired TV's, a guest's, the caption bot's), for the key filter.
+    @Autowired
+    private ObjectProvider<CallKeyRoute> callKeyRoutes;
 
     @Bean
     @Order(1)
@@ -268,6 +276,22 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/ui-builder/published", "/api/ui-builder/published/*").permitAll()
                         // ================================================
 
+                        // ========== CALLS: NO ACCOUNT, OR A KEY INSTEAD ==========
+                        // Every calls request outside this block is for members (the default below). Calls has
+                        // exactly five requests anyone may make (CallFreeRoutesTest): a TV opening its pairing
+                        // code and the public settings here, a guest's two door routes and the privacy sheet
+                        // once their features add them. A key route is reached only with its key: the key
+                        // filter (CallKeyAuthenticationFilter) turns a paired TV's key into ROLE_CALL_DISPLAY.
+                        // Each handler checks the same again (the page's origin, the key, the teacher).
+                        .requestMatchers(HttpMethod.POST, "/api/calls/displays/codes").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/calls/settings/public").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/calls/displays/pass", "/api/calls/displays/feed").hasAuthority("ROLE_CALL_DISPLAY")
+                        .requestMatchers(HttpMethod.POST, "/api/calls/displays/claim").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/calls/displays").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/calls/displays/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/calls/displays/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // =========================================================
+
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
                         // Secure by default - any endpoint not explicitly listed above requires authentication
                         .requestMatchers("/api/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_TEACHER", "ROLE_STUDENT")
@@ -287,6 +311,10 @@ public class SecurityConfig {
 
                 // Session related configuration
                 .addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class)
+                // A calls key on its own routes signs in a TV, a guest or the caption bot before the JWT filter,
+                // which then leaves that sign-in alone. Not a bean, so Boot doesn't also run it on every request.
+                .addFilterBefore(new CallKeyAuthenticationFilter(() -> callKeyRoutes.orderedStream().toList()),
+                        JwtRequestFilter.class)
                 // Rate limit after the JWT filter so logged-in users are limited per user, not per IP
                 .addFilterAfter(rateLimitFilter, JwtRequestFilter.class);
 
@@ -333,6 +361,14 @@ public class SecurityConfig {
         policy.put("/api/imports/**", "ROLE_ADMIN");
         policy.put("GET /api/ui-builder/published", "permitAll");
         policy.put("GET /api/ui-builder/published/*", "permitAll");
+        policy.put("POST /api/calls/displays/codes", "permitAll");
+        policy.put("GET /api/calls/settings/public", "permitAll");
+        policy.put("POST /api/calls/displays/pass", "ROLE_CALL_DISPLAY");
+        policy.put("POST /api/calls/displays/feed", "ROLE_CALL_DISPLAY");
+        policy.put("POST /api/calls/displays/claim", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/calls/displays", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("PUT /api/calls/displays/*", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("DELETE /api/calls/displays/*", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }

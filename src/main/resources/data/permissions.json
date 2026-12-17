@@ -2,6 +2,9 @@
   "role_names": [
     "ROLE_ADMIN",
     "ROLE_ASSIGNMENT_SYNC",
+    "ROLE_CALL_CAPTIONS",
+    "ROLE_CALL_DISPLAY",
+    "ROLE_CALL_GUEST",
     "ROLE_MENTOR",
     "ROLE_STUDENT",
     "ROLE_TEACHER",
@@ -13,9 +16,12 @@
     "staff": ["ROLE_ADMIN", "ROLE_TEACHER"],
     "school": ["ROLE_ADMIN", "ROLE_STUDENT", "ROLE_TEACHER"],
     "mentor": ["ROLE_MENTOR"],
-    "member_or_sync": ["ROLE_ADMIN", "ROLE_ASSIGNMENT_SYNC", "ROLE_STUDENT", "ROLE_TEACHER", "ROLE_USER"]
+    "member_or_sync": ["ROLE_ADMIN", "ROLE_ASSIGNMENT_SYNC", "ROLE_STUDENT", "ROLE_TEACHER", "ROLE_USER"],
+    "call_display": ["ROLE_CALL_DISPLAY"]
   },
   "free": [
+    "POST /api/calls/displays/codes",
+    "GET /api/calls/settings/public",
     "POST /api/cs-pathway/setup-report/{pairingCode}",
     "GET /api/grades/read-gist/{id}",
     "GET /api/leaderboard",
@@ -57,6 +63,11 @@
     "/api/assignment_gradingsystem": { "GET": "staff", "POST": "staff", "PUT": "staff", "DELETE": "staff" },
     "/api/assignments/auto-create": { "POST": "member_or_sync" },
     "/api/assignments/{}/similarity": { "GET": "staff", "POST": "staff" },
+    "/api/calls/displays": { "GET": "staff" },
+    "/api/calls/displays/claim": { "POST": "staff" },
+    "/api/calls/displays/feed": { "POST": "call_display" },
+    "/api/calls/displays/pass": { "POST": "call_display" },
+    "/api/calls/displays/{}": { "PUT": "staff", "DELETE": "staff" },
     "/api/certificates/create": { "POST": "staff" },
     "/api/certificates/update/{}": { "PUT": "staff" },
     "/api/certificates/{}": { "DELETE": "staff" },
