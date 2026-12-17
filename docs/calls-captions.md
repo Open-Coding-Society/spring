@@ -49,7 +49,7 @@ handlers check the key again.
 
 | Route | Answer |
 |---|---|
-| `GET /api/calls/captions/rooms` | the live calls with captions on and a supervisor connected: `[{id, roomName, language}]` |
+| `GET /api/calls/captions/rooms` | the live calls with captions on and a supervisor connected: `[{callId, language}]` |
 | `POST /api/calls/captions/pass {callId}` | a Galène pass for that call whose only permission is `caption` |
 
 A pass for a call is refused with 409 `CAPTIONS_NOT_ON` once captions are off and 409
