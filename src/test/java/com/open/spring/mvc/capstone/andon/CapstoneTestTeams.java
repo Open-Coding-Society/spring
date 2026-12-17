@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.open.spring.mvc.calls.CallExceptionHandler;
 import com.open.spring.mvc.calls.CallTestStore;
 import com.open.spring.mvc.calls.CallsProperties;
+import com.open.spring.mvc.capstone.handoff.TeamHandoffPackage;
 import com.open.spring.mvc.groups.CapstoneGroupMap;
 import com.open.spring.mvc.groups.Groups;
 import com.open.spring.mvc.person.Person;
@@ -92,10 +93,11 @@ public final class CapstoneTestTeams implements AutoCloseable {
     }
 
     /**
-     * CallExceptionHandler's own answers, for the andon controller: the integrator adds its package marker to the
-     * handler's basePackageClasses, and until then these tests reach the same methods through this subclass.
+     * CallExceptionHandler's own answers, for the andon and handoff controllers: the integrator adds their package
+     * markers to its basePackageClasses (AndonExceptionHandlerSliceTest checks that), and until then these tests
+     * reach the same methods through this subclass.
      */
-    @RestControllerAdvice(basePackageClasses = { AndonPackage.class })
+    @RestControllerAdvice(basePackageClasses = { AndonPackage.class, TeamHandoffPackage.class })
     public static class Advice extends CallExceptionHandler {
         public Advice(ObjectProvider<CallsProperties> properties) {
             super(properties);
