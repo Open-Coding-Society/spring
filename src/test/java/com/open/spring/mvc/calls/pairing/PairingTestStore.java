@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.open.spring.mvc.calls.CallTestStore;
 import com.open.spring.mvc.calls.security.TrustedClientAddress;
+import com.open.spring.mvc.calls.settings.CallSettingsService;
 
 /**
  * Paired TVs over a CallTestStore: the call_display_claim table as an in-memory map behind a Mockito
@@ -36,9 +37,11 @@ public final class PairingTestStore {
     public final TrustedClientAddress addresses = new TrustedClientAddress(List.of("127.0.0.1", "::1"));
     public final CallDisplayScreens screens = new CallDisplayScreens();
     public final CallDisplayPolls polls;
+    public final SyncedBeats beats;
     public final CallDisplayRooms pairable;
     public final CallDisplayClaimService claims;
     public final CallDisplayPassService passes;
+    public final CallDisplayFeedService feed;
     public final CallDisplayKeyRoute keyRoute;
     private final Map<Long, CallDisplayClaimEntity> rows = new LinkedHashMap<>();
     private long nextId = 1;
@@ -48,18 +51,22 @@ public final class PairingTestStore {
         calls.properties.getDisplay().setPairingEnabled(true);
         tableAnswersAsTheDatabaseWould();
         polls = new CallDisplayPolls(calls.properties);
+        beats = new SyncedBeats(calls.properties, calls.scheduler.clock);
         pairable = new CallDisplayRooms(calls.groups, calls.courses, calls.policy);
         claims = new CallDisplayClaimService(table, calls.service, calls.rooms, calls.transport(), calls.presence,
                 pairable, screens, polls, calls.properties, calls.policy, calls.scheduler.clock);
         passes = new CallDisplayPassService(claims, calls.tokens, calls.presence, screens, polls,
                 calls.properties, calls.scheduler.clock);
+        feed = new CallDisplayFeedService(claims, calls.presence, calls.directory, calls.rules, calls.kit,
+                new CallSettingsService(calls.properties, calls.kit), beats, screens, polls, calls.properties,
+                calls.scheduler.clock);
         keyRoute = new CallDisplayKeyRoute(claims, calls.properties);
         calls.with(new CallDisplayPassGuard(claims));
     }
 
     /** /api/calls/displays over this store, as Spring wires it. */
     public CallDisplayApiRestController controller() {
-        return new CallDisplayApiRestController(calls.controller(), claims, passes, addresses);
+        return new CallDisplayApiRestController(calls.controller(), claims, passes, feed, addresses);
     }
 
     /** MockMvc over the controller, with the calls advice and JSON as Spring Boot writes it (times as ISO text). */

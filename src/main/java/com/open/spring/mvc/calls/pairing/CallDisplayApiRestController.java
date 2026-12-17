@@ -1,5 +1,7 @@
 package com.open.spring.mvc.calls.pairing;
 
+import java.util.Map;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -26,8 +28,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * calls.display.pairing-enabled is false.
  * <ul>
  * <li>POST /codes: anyone, from the pages: a TV's code and key (only their hashes are kept).</li>
- * <li>POST /pass: the TV's key as a Bearer header (ROLE_CALL_DISPLAY through the key filter); the key
- * is never put in a URL.</li>
+ * <li>POST /pass, /feed: the TV's key as a Bearer header (ROLE_CALL_DISPLAY through the key filter);
+ * the key is never put in a URL.</li>
  * <li>POST /claim, GET, PUT /{id}, DELETE /{id}: teachers and admins: pair, list, rename, move, renew
  * and unpair screens.</li>
  * </ul>
@@ -42,13 +44,15 @@ public class CallDisplayApiRestController {
     private final CallApiRestController calls;
     private final CallDisplayClaimService claims;
     private final CallDisplayPassService passes;
+    private final CallDisplayFeedService feed;
     private final TrustedClientAddress addresses;
 
     public CallDisplayApiRestController(CallApiRestController calls, CallDisplayClaimService claims,
-            CallDisplayPassService passes, TrustedClientAddress addresses) {
+            CallDisplayPassService passes, CallDisplayFeedService feed, TrustedClientAddress addresses) {
         this.calls = calls;
         this.claims = claims;
         this.passes = passes;
+        this.feed = feed;
         this.addresses = addresses;
     }
 
@@ -66,6 +70,14 @@ public class CallDisplayApiRestController {
         calls.fromPages(request);
         boolean joining = "1".equals(join) || "true".equals(join) || (body != null && Boolean.TRUE.equals(body.join()));
         return passes.pass(CallKeys.bearer(authorization).orElse(null), joining);
+    }
+
+    @PostMapping("/feed")
+    public Map<String, Object> feed(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestBody(required = false) CallDisplayFeedService.FeedReport report, HttpServletRequest request) {
+        calls.fromPages(request);
+        return feed.feed(CallKeys.bearer(authorization).orElse(null), report);
     }
 
     @PostMapping("/claim")

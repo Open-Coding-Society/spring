@@ -126,7 +126,7 @@ public class CallDirectory {
         envelope.put("people", people(room));
         envelope.put("hands", presence.hands(room));
         envelope.put("watchers", watchers(room));
-        envelope.put("display", display(room));
+        envelope.put("display", display(room, true));
         Map<String, Integer> sizes = new LinkedHashMap<>();
         Optional<CallRoomEntity> entity = rooms.findByRoomName(room);
         if (entity.isPresent()) {
@@ -207,15 +207,24 @@ public class CallDirectory {
         return watchers;
     }
 
-    private Map<String, Object> display(String room) {
-        Map<String, String> names = new LinkedHashMap<>();
-        presence.present(room).forEach(participant -> names.put(participant.identity(), nameOf(participant.uid())));
+    /**
+     * The room display's state: who is shown, the most it shows, how students are asked, who is being
+     * asked, and where the shown screens go. A paired TV's feed asks withNames only while a supervisor is
+     * in the call; without them every name is null, since a TV on a classroom wall is seen by the room.
+     */
+    public Map<String, Object> display(String room, boolean withNames) {
+        Map<String, CallParticipant> present = new LinkedHashMap<>();
+        if (withNames) {
+            presence.present(room).forEach(participant -> present.put(participant.identity(), participant));
+        }
         List<Map<String, Object>> shown = new ArrayList<>();
         List<String> asking = new ArrayList<>();
         for (CallPresence.Shown screen : presence.shown(room)) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("identity", screen.identity());
-            item.put("name", names.getOrDefault(screen.identity(), ""));
+            // only the shown few are looked up: a TV asks every few seconds
+            CallParticipant who = present.get(screen.identity());
+            item.put("name", withNames ? (who == null ? "" : nameOf(who.uid())) : null);
             item.put("allowed", screen.allowed());
             shown.add(item);
             if (!screen.allowed()) {
