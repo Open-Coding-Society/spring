@@ -135,11 +135,12 @@ In Spring's `.env`:
 ```text
 GALENE_URL=https://galene.opencodingsociety.com
 GALENE_KEY=<the key from step 2>
-calls.enabled=true
+CALLS_MEDIA=galene
 ```
 
-`GALENE_URL` is where browsers reach Galène, with its port if it isn't 443. Restart Spring. On boot
-it creates the `call_room` and `call_attendance` tables.
+`GALENE_URL` is where browsers reach Galène, with its port if it isn't 443. Restart Spring. While calls
+are on, every boot creates the `call_room`, `call_attendance` and `call_display_claim` tables if they
+aren't there.
 
 ## 5. Try one call
 
@@ -150,26 +151,57 @@ or `connection to Galène ... failed` lines. A refused pass means the key differ
 
 ## Settings and their defaults
 
-The defaults are in `application.properties`; set any of these in `.env` to change it. Only the first
-three are needed to turn calls on.
+The defaults are in `application.properties` and again in the fields of `CallsProperties`, so a key
+that is missing or misspelt still lands on the safe value (`CallsPropertiesBinderTest` checks that every
+documented key binds). Set any of these in `.env` to change it. Calls need none of them: they are on,
+on mesh.
+
+The defaults are the safe ones. A student's screen goes on a room display only after they tap Allow,
+every time. Pairing classroom TVs is off, and so are media broadcasts (`calls.broadcasts.enabled`),
+guests (`calls.guests.watch-enabled`, `calls.guests.speakers-enabled`), captions
+(`calls.captions.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen
+(`calls.watch.students-allowed`). Team events stay visible to anyone signed in
+(`calendar.team-events-visible-to=SIGNED_IN`). Video of shared screens on a classroom TV, and media
+broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's state.
 
 | Setting | Default | What it changes |
 |---|---|---|
-| `calls.enabled` | `false` | Off: every `/api/calls` route answers 404 and no table is made. |
+| `calls.enabled` (`CALLS_ENABLED`) | `true` | Off: every `/api/calls` route answers 404 `calls_disabled` and no table is made. |
+| `calls.media` (`CALLS_MEDIA`) | `mesh` | What carries the video. `mesh`: browsers send it to each other, no other server. `galene`: a Galène server, for bigger calls, TV video and media broadcasts. |
+| `calls.mesh.ice-urls` (`CALLS_ICE_URLS`) | Google's two STUN servers | How mesh browsers find a way to each other. Add a `turn:` url for networks that block direct connections. |
+| `calls.mesh.turn-username`, `calls.mesh.turn-credential` | empty | The TURN server's login, sent only with a pass into a mesh call and never in the settings answers. |
+| `calls.mesh.max-people` | `8` | The most people in a mesh call; the next one gets 403 `ROOM_FULL`. |
+| `calls.mesh.heartbeat-seconds` | `10` | How often a mesh page says it is still there. |
 | `calls.galene.url` (`GALENE_URL`) | empty | Where browsers reach Galène. Empty: a pass request answers 503. |
 | `calls.galene.key` (`GALENE_KEY`) | empty | The key Spring signs passes with, the same one as in `groups/ocs.json`. |
 | `GALENE_TURN` | none | Galène's relay, `<public IP>:1194`. Read by Galène's container, not by Spring. |
 | `calls.galene.group` | `ocs` | Galène's group that holds every call. |
 | `calls.allowed-origins` | the Pages sites and local ports | Pages that may call `/api/calls`. |
-| `calls.purposes` | `meeting,standup` | What a call can be for. |
+| `calls.purposes` | `meeting,standup,board` | What a call can be for; `board` is a capstone team's call with its mentor. |
 | `calls.token-ttl-seconds` | `60` | How long a pass works for joining. |
 | `calls.attendance-days` | `30` | Days attendance is kept before it is deleted at night. A call's record in its chat stays. |
 | `calls.policy.supervisor-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who supervises, and may join any call. |
 | `calls.policy.supervised-roles` | `ROLE_MENTOR` | Adults who need a supervisor in the call with students. |
 | `calls.policy.minor-roles` | `ROLE_STUDENT` | Students. |
-| `calls.policy.moderator-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who may pause, remove or end. |
+| `calls.policy.moderator-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who may pause, remove, end, show a screen on the display and pair a TV. |
 | `calls.policy.supervisor-grace-seconds` | `0` | How long a mentor stays after the last teacher leaves. |
 | `calls.policy.one-adult-one-minor` | `ALLOW_AND_LIST` | `REQUIRE_SECOND_ADULT` makes one adult alone with one student wait. |
+| `calls.display.consent` | `ASK_FIRST` | The only value: a student taps Allow every time their screen is shown. |
+| `calls.display.max-shown` | `4` | The most screens on a room display at once. |
+| `calls.display.pairing-enabled` | `false` | Classroom TVs paired with a code, with nobody signed in on the TV ([calls-screens.md](calls-screens.md)). Off: every `/api/calls/displays` route answers 404 `pairing_disabled`. |
+| `calls.display.code-minutes` | `10` | How long a TV's code can be typed. |
+| `calls.display.claim-hours` | `12` | The longest a pairing lasts; Spring refuses to start with more than 12. It also ends at the night's clean-up, 03:30. |
+| `calls.display.keep-paired-options` | `TODAY` | How long a teacher may keep a TV paired; `TODAY` is the only choice. |
+| `calls.display.open-codes-per-address` | `20` | Codes one address may ask for in a code's life. |
+| `calls.display.open-codes-max` | `500` | Codes waiting at once, from everywhere. |
+| `calls.feed.min-poll-seconds` | `5` | How often a paired TV asks for its feed (plus up to half a second). |
+| `calls.displays.pass-poll-seconds` | `2` | How often a TV may ask for its pass, so pairing shows within two seconds. |
+| `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
+| `calls.relay.code-per-second` | `1` | The same for the code channel. |
+| `calls.relay.hand-per-second` | `2` | The same for raised hands. |
+| `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
+| `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
+| `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
 
 A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
 the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is
@@ -177,9 +209,9 @@ a choice about students' safety for the school to make, so the default keeps the
 
 ## Turning calls off
 
-Set `calls.enabled=false` in `.env` and restart Spring: every `/api/calls` route answers 404 and
-nothing runs. The tables stay and are unused; drop them with `DROP TABLE call_room` and
-`DROP TABLE call_attendance` if calls are removed for good.
+Set `CALLS_ENABLED=false` in `.env` and restart Spring: every `/api/calls` route answers 404 and
+nothing runs. The tables stay and are unused; drop them with `DROP TABLE call_room`,
+`DROP TABLE call_attendance` and `DROP TABLE call_display_claim` if calls are removed for good.
 
 ## Local development
 

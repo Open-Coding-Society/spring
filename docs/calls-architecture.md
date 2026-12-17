@@ -49,7 +49,18 @@ otherwise be refused, no table is created, and nothing runs at night.
 | `CallRoomTableInitializer`, `CallAttendanceTableInitializer` | Create the tables on boot when calls are on (ddl-auto is `none`). |
 | `CallRequestGuard` | Only OCS pages may call the routes: `X-Origin: client`, an exact origin from `calls.allowed-origins`, JSON on writes. |
 | `CallExceptionHandler` | Every refusal as `{"reason": ...}`; a 503 also sends `Retry-After: 30`. |
-| `CallsProperties`, `CallPolicySettings` | The `calls.*` and `calls.policy.*` settings. |
+| `CallsProperties`, `CallPolicySettings` | The `calls.*` and `calls.policy.*` settings, with each default in its field as well as in `application.properties`. |
+| `CallRules` | The safety rules as every service applies them: `CallPolicy` over the people in a room plus the supervisors a `CallSupervisionSource` names, then every `CallJoinRule`. |
+| `CallKit` and `calls.kit` | The extension points a feature implements as a `@Component` instead of editing the call classes (see "Extending calls"). |
+| `CallLifecycle` and `calls.lifecycle` | `CallStarted`, `CallJoined`, `CallLeft` and `CallEnded` as Spring application events, for Galène and mesh alike. |
+| `CallDisplayService` | The room display's list of shared screens: the one ask path (show, show-only, the stage), Allow, Not now, Hide. |
+| `CallScreenGroup` | A room's screen subgroup on Galène, `<room>/screen`, which TVs watch instead of the call. |
+| `CallRelayService`, `CallRelayRestController`, `CallHandChannel` | `POST /api/calls/relay`: a page's app messages to the others in its call, each channel at its own rate; raised hands. |
+| `CallSettingsService`, `CallSettingsRestController` | `GET /api/calls/settings` and `/settings/public`: how calls are set up, never a secret. |
+| `calls.security` | `CallRoles` (every role the calls code names), `CallKeys` (hashes, compared in constant time), `CallKeyRoute` and `CallKeyAuthenticationFilter` (a TV's, guest's or bot's key instead of a login), `TrustedClientAddress` (the real address behind a trusted proxy), `CallRateLimits` (the calls routes' own limits). |
+| `calls.pairing` | Classroom TVs paired with a code: codes, claims, the TV's pass and feed, `SyncedBeats` ([calls-screens.md](calls-screens.md)). |
+| `MentorCallAccess` | A mentor is only in the group calls of teams Messages lets them use. |
+| `CallsPackage` | Marks the calls packages for `CallExceptionHandler`, so every controller under them answers typed errors. |
 
 ## Who may join a room
 
@@ -61,21 +72,34 @@ otherwise be refused, no table is created, and nothing runs at night.
   watch over any room.
 
 Membership is read from the group, the DM or the class group, so a rule those already have applies
-to their calls with no calls code. Role names come only from `application.properties`.
+to their calls with no calls code. Role names come only from `application.properties` (and, for the
+roles the calls code names itself, `CallRoles`).
+
+A feature may vote with a `CallMembershipRule`: any DENY wins, otherwise an ALLOW admits someone the
+check above would not, otherwise the check decides. `MentorCallAccess` is one: a mentor is in the call of
+a group only while Messages lets them use that group (`MentorAccess`), and never in a DM's or a course's
+call. Being admitted is not being let in: the safety rules below still decide when.
 
 ## REST operations
 
 Every route needs a signed-in person (the default `/api/**` rule in `SecurityConfig`) and the page
-headers the guard checks. Galène has no webhooks, so nothing calls Spring from outside: Spring
-connects to Galène. Errors are `{"reason": ...}`.
+headers the guard checks, except the free routes and the key routes in "Free routes and keys". Galène
+has no webhooks, so nothing calls Spring from outside: Spring connects to Galène. Errors are
+`{"reason": ...}`.
 
 | Route | Answers |
 |---|---|
 | `POST /api/calls` `{"contextType":"GROUP","contextKey":"12","purpose":"standup"}` | 200 `{"id","state","title","contextType","contextKey","purpose","participantCount","paused","chat"}`; 400 `UNKNOWN_CONTEXT_TYPE`, `UNKNOWN_PURPOSE` or `invalid_body`; 403 `NOT_A_MEMBER`; 404 `UNKNOWN_CONTEXT` (no such group or DM, or a course not in `courses.class-groups`) |
-| `GET /api/calls/{id}` | 200 the same fields; 403 `NOT_A_MEMBER`; 404 `CALL_NOT_FOUND` |
+| `GET /api/calls/{id}` | 200 the same fields, with `media`, `supervisorPresent`, `people` and `serverTime`; 403 `NOT_A_MEMBER`; 404 `CALL_NOT_FOUND`. `people` is `[{"name","roles"}]`, who is connected, and `null` for a mentor while students are in the call without a teacher (`CallRules.maySeeWhoIsIn`) |
 | `POST /api/calls/{id}/token` | 200 `{"url","group","token","expiresIn":60,"canModerate","media","iceServers"}` (for mesh, `url` is `"mesh"`, `group` the call's id, the token a one-use pass and `iceServers` the browser's STUN and TURN servers; 403 `ROOM_FULL` when the mesh call has `max-people` others in it); for Galène, `iceServers` is null; 403 `WAITING_FOR_SUPERVISOR`, `WAITING_FOR_SECOND_ADULT`, `PAUSED`, `REMOVED` or `NOT_A_MEMBER`; 503 `MEDIA_UNAVAILABLE` while `calls.galene.*` isn't set or Galène doesn't answer |
 | `POST /api/calls/{id}/participants/{identity}/pause`, `/resume`, `/remove` | 204; 403 `NOT_A_MODERATOR`; 404 `PARTICIPANT_NOT_FOUND` (pause someone not connected, resume someone nobody paused); 409 `WAITING_FOR_SUPERVISOR` (resume while the rules would keep them waiting; the pause is over anyway); 503 `MEDIA_UNAVAILABLE` |
-| `POST /api/calls/{id}/participants/{identity}/show`, `/hide` | 204; 403 `NOT_A_MODERATOR`; 404 `PARTICIPANT_NOT_FOUND` (show someone not connected); 503 `MEDIA_UNAVAILABLE`. `/hide` changes nothing unless that person's share is the one on the display |
+| `POST /api/calls/{id}/participants/{identity}/show`, `/show-only`, `/hide` | 204; 403 `NOT_A_MODERATOR`; 404 `PARTICIPANT_NOT_FOUND` (show someone not connected); 409 `DISPLAY_FULL` (`show` at `calls.display.max-shown`); 503 `MEDIA_UNAVAILABLE`. A show asks the student first (see "A room display"); `/show-only` takes every other screen off; `/hide` takes that screen off and clears its Allow |
+| `POST /api/calls/{id}/display/allow` | 200 `{"pass"}`: the person allows the screen a moderator asked to show, with a pass into the room's screen subgroup on Galène (`null` under mesh); 404 `NOT_ASKED` |
+| `POST /api/calls/{id}/display/leave` | 204: the person says Not now, or takes their own screen off |
+| `GET /api/calls/settings` | 200 `{"media","mediaConfigured","feed":{"minPollSeconds"},"features":{...}}` |
+| `GET /api/calls/settings/public` | 200 `{"media","features":{...}}` with the Boolean switches only; free, for a TV before it is paired |
+| `POST /api/calls/relay` `{"callId","channel","payload","to"}` | 204; 400 `invalid_body`; 403 `NOT_A_MEMBER`, `NOT_IN_CALL`, `NOT_ALLOWED`; 404 `UNKNOWN_CHANNEL`, `CALL_NOT_FOUND`, `PARTICIPANT_NOT_FOUND`; 413 `TOO_LARGE`; 429 `SLOW_DOWN` with `Retry-After`; 503 `MEDIA_UNAVAILABLE` |
+| `/api/calls/displays/*` | Pairing classroom TVs: [calls-screens.md](calls-screens.md) |
 | `POST /api/calls/{id}/end` | 204; 403 `NOT_A_MODERATOR`; 503 `MEDIA_UNAVAILABLE` |
 | `POST /api/calls/{id}/display` | 200 the same fields as a token, with `canModerate` false: a watch-only pass for a room display; 403 `NOT_A_MODERATOR` or `NOT_A_MEMBER`; 503 `MEDIA_UNAVAILABLE` |
 | `GET /api/calls/live?course=csa` | 200 `[{"id","title","contextType","count","oneOnOne"}]`: the live calls with someone in them that the caller may join; with `course`, that course's room and its teams' group rooms |
@@ -83,7 +107,7 @@ connects to Galène. Errors are `{"reason": ...}`.
 
 - `contextType` is `GROUP`, `DM` or `COURSE`. `contextKey` is the group's or DM's id, or the course
   (`csa` and `CSA` are the same room).
-- `purpose` is one of `calls.purposes` (`meeting`, `standup`); without one the room gets the first.
+- `purpose` is one of `calls.purposes` (`meeting`, `standup`, `board`); without one the room gets the first.
   It is chosen when a room opens: opening an idle room again changes it, and a live call keeps the
   purpose it started with.
 - `title` is the group's or course's name, and `null` for a DM, whose page names it.
@@ -181,11 +205,12 @@ connection (one browser tab) that joins or leaves, by its client id and the pass
 A send-out is Galène's `kick`, whose message is Spring's reason (`REJOIN`, `REMOVED`, `PAUSED`,
 `WAITING_FOR_SUPERVISOR`, `ENDED`); the page reads it to know where to go.
 
-After each change Spring hands every page in the room the room's people (`CallDirectory`): for each
-identity, the person's name, the roles the rules name (for labels) and whether a moderator paused
-them, and whether a moderator put their shared screen on the room display (`onDisplay`). It goes
-out as the room's group data, which only an operator can set, so a page reads names and labels from
-Spring and never from what another browser says about itself.
+After each change Spring hands every page in the room the room envelope (`CallDirectory`, see "The room
+envelope"): for each identity, the person's name, the roles the rules name (for labels), whether a
+moderator paused them and whether their shared screen is on the room display (`onDisplay`), with the
+raised hands, who watches and the display's state. It goes out as the room's group data, which only an
+operator can set, so a page reads names and labels from Spring and never from what another browser
+says about itself.
 
 `CallSupervisor` then checks the rules on its own thread, and it sends its kicks outside its lock,
 so a slow socket never holds up a pass request. When minors are connected and no supervisor is (the
@@ -239,24 +264,108 @@ is fine since a mesh call doesn't outlive Spring).
 ## A room display
 
 A room display is a screen in a classroom (a TV or projector) that shows a call's shared screens to
-the room, like a Ditto receiver. A moderator signs its browser in and opens the call's display
-page, which asks for `POST /api/calls/{id}/display`.
+the room, like a Ditto receiver. It is either signed in as a moderator, opening the call's display page
+(`POST /api/calls/{id}/display`), or a TV paired with a code and nobody signed in on it
+([calls-screens.md](calls-screens.md)).
 
-- The pass may only watch: its `permissions` are `[]`, Galène's `observe` level. Galène lets it
-  join and receive, aborts anything it offers to send (an offer needs `present`) and refuses its
-  chat messages (they need `message`). It asks Galène only for screen shares.
-- Its identity is the same HMAC over `calls-display:` + the moderator's uid, so it is never the
-  moderator's own identity, and Spring can tell the two apart.
+- A student's screen goes on it only after they tap Allow, every time it is shown
+  (`calls.display.consent=ASK_FIRST`, the only value). A moderator's show (`/show`, `/show-only`, or a
+  feature through `CallDisplayService.ask`) asks; the student's page offers Allow
+  (`POST .../display/allow`) and Not now (`POST .../display/leave`). Hide, Not now, the student leaving
+  and the call ending take the screen off and clear the Allow, so the next show asks again. Only a
+  moderator showing their own screen, who isn't a minor, skips the ask. At most `calls.display.max-shown`
+  (4) screens show at once.
+- Under Galène, an allowed presenter gets a pass into the room's screen subgroup (`CallScreenGroup`,
+  `<room>/screen`) and sends their screen there; displays watch the subgroup, not the call, so a TV
+  never gets anyone's camera or microphone, and the presenter is sent out of it (`HIDDEN`) when the
+  screen comes off. A mesh call keeps and publishes the same list, but its video needs Galène.
+- A display's pass may only watch: its `permissions` are `[]`, Galène's `observe` level. Its identity
+  is an HMAC of its own (`calls-display:` + the moderator's uid, or `calls-screen:` + a paired TV's id),
+  never a person's, so Spring can tell them apart.
 - `CallConnectionService` lets a display in and changes nothing for it: it isn't present, has no
-  attendance row, doesn't turn the room `LIVE`, isn't on the room's people, and the safety rules
-  never see it. A TV signed in as a teacher is never the supervisor a mentor waits for, and a call
-  still ends when its people leave. Spring stays in a room while a display watches it, so the
-  display gets the room's people when the next call starts. After Spring restarts it no longer
-  knows the display, sends it out with `REJOIN`, and the display page asks for a new pass.
-- A moderator picks whose shared screen the display shows (`/show`, `/hide`). Until one picks,
-  the display shows nothing from the call, because a student's share reaches the class only once a
-  teacher puts it there. The pick is on that person's entry in the room's people (`onDisplay`),
-  stays while they reload, and ends when a moderator changes it or the call ends.
+  attendance row, doesn't turn the room `LIVE`, isn't on the room's people, and the safety rules never
+  see it. A TV signed in as a teacher is never the supervisor a mentor waits for, and a call still
+  ends when its people leave. After Spring restarts it no longer knows the display, sends it out with
+  `REJOIN`, and the display page asks for a new pass.
+- The display's state is in the room envelope (`display`): who is shown and whether each allowed,
+  `max`, `consent`, who is being `asked`, and where the shown screens go (`destinations`, such as
+  `room-tv`).
+
+## Extending calls
+
+A feature adds to calls with `@Component`s that implement the `calls.kit` interfaces; `CallKit` finds
+them by type each time it is asked, so nothing in the call classes changes:
+
+| Interface | What it adds |
+|---|---|
+| `CallRoomStateSection` | A key in the room envelope (`name()`, `stateFor(room)`, at most `maxBytes()`); call `CallDirectory.publish(room)` when it changes. |
+| `CallDisplayFeedSection` | A key in a paired TV's feed (`feedFor(room, now, supervisorPresent)`, at most `maxFeedBytes()`, 4096); nothing a classroom shouldn't see. |
+| `CallRelayChannel` | A relay channel: who may post, the largest payload, the rate, whether TVs draw it, and what to deliver. |
+| `CallMembershipRule` | A vote on who may be in a room (above). |
+| `CallJoinRule` | An extra rule after `CallPolicy` allowed a join, on a pass request and when the page arrives. |
+| `CallSupervisionSource` | Supervisors of a room beyond its call (a teacher watching from the supervision wall); only a supervisor connected to the room counts. |
+| `CallFeatureSetting` | A Boolean or Number in `GET /api/calls/settings` (the Booleans also in `/settings/public`); a value of any other kind is left out. |
+| `CallServiceIdentityKind` with `CallServiceIdentities` | A pass that isn't a person's (the caption bot, a room device): never counted as a person or supervisor, listed with `service: kind`, in only while a supervisor is. |
+| `CallPassGuard` | A check on a device's pass when it arrives (a paired TV's pass works only while it is still paired to that room). |
+| `CallKeyRoute` | A route a device, guest or bot calls with a key instead of a login (see "Free routes and keys"). |
+
+A feature that needs to know when calls start, who joins and leaves, and when they end listens for
+`CallStarted`, `CallJoined`, `CallLeft` and `CallEnded` (`CallLifecycle`). They come after
+`CallConnectionService` did its own work, for Galène and mesh alike; a listener that throws is logged
+and the call goes on. A feature whose controllers live outside `mvc/calls` adds its own marker to
+`CallExceptionHandler`'s `basePackageClasses`.
+
+## The room envelope
+
+Every page in a call reads one envelope from Spring: under Galène as the room's group data, under mesh
+as an inbox frame `{"type":"room","room":<envelope>}`.
+
+```text
+{v: 1, seq, serverTime,
+ people: {<identity>: {name, roles, paused, onDisplay, supervisor, service, shareOnly}},
+ hands: [<identity>, ...] (in the order they went up),
+ watchers: {counts: {students, guests}, named: [{name, role}]},
+ display: {shown: [{identity, name, allowed}], max, consent, asking: [<identity>], destinations: [...]},
+ <a key per CallRoomStateSection>}
+```
+
+It is at most 16 KB (`CallDirectory.MAX_BYTES`): when it would be larger, sections are left out, the
+largest first, then the watchers' names; people never are. `seq` grows with each envelope, so a page
+keeps only the newest.
+
+## The relay
+
+`POST /api/calls/relay` carries a page's app messages to the others in its call (a pointer's position,
+a code snapshot, a raised hand). Spring checks that the sender is in the call, that the channel lets
+them post, the payload's size, and the sender's rate on that channel (`calls.relay.*-per-second`, a
+burst of two), then re-sends it as itself: under Galène a `usermessage` of kind `ocs-relay` from
+Spring's connection (into the screen subgroup too for a channel TVs draw), under mesh an inbox frame
+`{"type":"relay",...}`. Either way the message is `{channel, from, data, sentAt}`, to everyone in the
+call or only to `to`. No page needs Galène's message or operator permission.
+
+The `hand` channel (`CallHandChannel`) keeps the room's raised hands in order: `{action: "raise"}` and
+`{action: "lower"}` for your own, `{action: "lower", identity}` and `{action: "lower-all"}` for a
+moderator. It delivers nothing itself; the envelope's `hands` changes. A hand comes down when its
+person leaves.
+
+The relay's path is exempt from the site's per-address limit (`security.rate-limit.exempt-paths`),
+since a pointer may post four times a second; `CallRateLimits` holds each person to each channel.
+
+## Free routes and keys
+
+Five calls requests are free (`permitAll`), and `CallFreeRoutesTest` fails if another appears:
+`POST /api/calls/displays/codes`, `GET /api/calls/settings/public`, and, from their features,
+`POST /api/calls/guests/invite-info`, `POST /api/calls/guests/join` and `GET /api/calls/privacy`. A key
+route is reached with a key instead of a login: `CallKeyAuthenticationFilter`, before the login filter,
+turns a valid key on a `CallKeyRoute`'s exact paths into its role (`ROLE_CALL_DISPLAY`,
+`ROLE_CALL_GUEST` or `ROLE_CALL_CAPTIONS`, never a person's), refuses a wrong one at once (401), and
+lets a request with no key go on to the rules, which refuse it. The handler still checks what the key
+may do. Keys travel only in a header, are kept only as SHA-256 hashes, are compared in constant time
+and are never logged.
+
+Each route that isn't the default member rule takes three edits, in one ordered calls block: its line
+in `data/permissions.json`, its matcher in `SecurityConfig` (before `/api/**`), and its entry in
+`SecurityConfig.apiEndpointRolePolicy`. `PermissionsPolicyTest` and `CallFreeRoutesTest` check them.
 
 ## Live in the chats
 
@@ -309,6 +418,8 @@ last field counts the rest.
 - `call_attendance`: who was in which room (`call_room_id`, their `identity`, `uid`, the role names
   the rules name), `joined_at` and `left_at`. Rows are deleted at 3:30 every night once they are
   `calls.attendance-days` (30) old.
+- `call_display_claim`: a classroom TV's code and pairing, with only hashes of its code and key
+  ([calls-screens.md](calls-screens.md)). Finished rows are deleted at 3:30 school time.
 
 The initializers run `CREATE TABLE IF NOT EXISTS` on boot (SQLite and MySQL), only while calls are
 on. `call_room` already has `started_at` and `ended_at`, since that statement can't add a column to
@@ -354,11 +465,39 @@ On SQLite, Hibernate reports a unique-key failure as `JpaSystemException`; on My
   every controller advice but none of the calls beans; with no `CallsProperties` it answers as if
   calls were off.
 
-`api/calls.http` runs the routes against a local server with calls turned on.
+- `CallRoomDataTest`, `CallDisplaySubgroupTest`, `CallShareOnlyConnectionTest`: the envelope and its
+  sections, the screen subgroup, and screens shown without the call.
+- `relay/`, `settings/`, `lifecycle/`, `kit/`, `mentors/`, `security/`: the relay and hands, the settings
+  answers, the lifecycle events, service identities, the mentor rule, the roles, the key filter, the
+  trusted address and the rate budget (`CallRateBudgetTest`: a minute of a call's posts, and twenty TVs
+  behind one address, stay under the site's limit).
+- `pairing/`: classroom TVs ([calls-screens.md](calls-screens.md)).
+- `CallsPropertiesBinderTest`: every documented `calls.*` key binds, and each default is the safe one.
+- `CallsBootTest`: every calls bean starts with the shipped settings on mesh with no Galène settings,
+  and on Galène.
+- `CallFreeRoutesTest` (in `security/rbac`): only the five free calls requests are free, and each key
+  route lets in only its key's role.
+
+`CallTestStore` wires the real call services over in-memory stand-ins (Galène by default,
+`CallTestStore.mesh()` for mesh; `transport()` is whichever carries the calls). A feature's test adds
+its beans with `with(bean)` instead of editing the store:
+
+```java
+CallTestStore store = new CallTestStore().with(new MyRoomSection(...)).with(new MyRelayChannel(...));
+```
+
+`PairingTestStore` builds the pairing services on a store this way. `api/calls.http` runs the routes
+against a local server with calls turned on.
 
 ## Change checklist
 
 - A new column goes in both the entity and its initializer, plus an `ALTER TABLE` for servers that
   already have the table.
 - A new purpose goes in `calls.purposes` and in the Pages call page's data.
-- A new role rule goes in `calls.policy.*`, never as a role name in the code.
+- A new role rule goes in `calls.policy.*`, never as a role name in the code; a role the calls code
+  must name goes in `CallRoles`.
+- A new setting gets its default in its `CallsProperties` field and in `application.properties`, and a
+  row in the README's calls section and `calls-deployment.md` (`CallsPropertiesBinderTest`).
+- A new route that isn't the member default takes its three security edits (see "Free routes and
+  keys") and a request in `api/calls.http` or `api/calls-<feature>.http`.
+- A feature adds a `calls.kit` `@Component`, not code in the call classes.

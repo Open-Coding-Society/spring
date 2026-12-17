@@ -92,12 +92,29 @@ Java 21 or higher is requirement using VSCode tooling.
 person.default-password=${DEFAULT_PASSWORD:DefaultPassword123!}
 ```
 
-- Video calls are off by default (`calls.enabled=false`), so a server without a Galène server is unchanged. To turn them on, set `GALENE_URL`, `GALENE_KEY` and `GALENE_TURN` and `calls.enabled=true` in `.env`. The steps, and every calls setting with its default, are in [docs/calls-deployment.md](docs/calls-deployment.md).
+- Video calls are on (`calls.enabled=true`) and need no other server: with `calls.media=mesh` the browsers send video straight to each other, and Spring passes their connection messages over `/ws-chat`. A Galène server (`calls.media=galene`) is needed for calls bigger than `calls.mesh.max-people`, for video of shared screens on a classroom TV, and for media broadcasts. `CALLS_ENABLED=false` turns calls off. Every calls setting with its default is in [docs/calls-deployment.md](docs/calls-deployment.md); room displays and TV pairing are in [docs/calls-screens.md](docs/calls-screens.md).
+- The defaults are the safe ones. A student's screen goes on a room display only after they tap Allow, every time (`calls.display.consent=ASK_FIRST`, the only value). Pairing classroom TVs with a code is off (`calls.display.pairing-enabled=false`), and so are media broadcasts (`calls.broadcasts.enabled`), guests (`calls.guests.watch-enabled`, `calls.guests.speakers-enabled`), captions (`calls.captions.enabled`), a room device (`calls.room-device.enabled`) and the student lap screen (`calls.watch.students-allowed`). Team events stay visible to anyone signed in (`calendar.team-events-visible-to=SIGNED_IN`).
 
 ```text
-calls.enabled=false
-calls.galene.url=${GALENE_URL:}
-calls.galene.key=${GALENE_KEY:}
+calls.enabled=${CALLS_ENABLED:true}
+calls.media=${CALLS_MEDIA:mesh}
+calls.purposes=meeting,standup,board
+calls.display.consent=ASK_FIRST
+calls.display.max-shown=4
+calls.display.pairing-enabled=false
+calls.display.code-minutes=10
+calls.display.claim-hours=12
+calls.display.keep-paired-options=TODAY
+calls.display.open-codes-per-address=20
+calls.display.open-codes-max=500
+calls.feed.min-poll-seconds=5
+calls.displays.pass-poll-seconds=2
+calls.relay.pointer-per-second=4
+calls.relay.code-per-second=1
+calls.relay.hand-per-second=2
+calls.school-timezone=America/Los_Angeles
+calls.trusted-proxies=127.0.0.1,::1
+security.rate-limit.exempt-paths=/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay
 ```
 
 - Modify `application.properties` ports to be unique for your indivdual project.
@@ -231,13 +248,37 @@ PUSH_VAPID_PRIVATE_KEY=
 # The PUSH subject mailto should be in application properties to avoid errors, override can be shown here and commented out
 PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 
-# Video calls (optional), on a Galène server (MIT). Calls are off without these.
-# Setup: docs/calls-deployment.md. Make the key with:
+# Video calls are on, on mesh, and need nothing here. These lines show the defaults; change one
+# only to change it (docs/calls-deployment.md). CALLS_ENABLED=false turns calls off.
+# CALLS_ENABLED=true
+# CALLS_MEDIA=mesh
+# A network that blocks direct connections needs a turn: url added, with its username and credential.
+# CALLS_ICE_URLS=stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302
+# CALLS_TURN_USERNAME=
+# CALLS_TURN_CREDENTIAL=
+# Galene (MIT) for bigger calls, TV video and media broadcasts. Make the key with:
 #   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+# CALLS_MEDIA=galene
 # GALENE_URL=https://galene.opencodingsociety.com
 # GALENE_KEY=
 # GALENE_TURN=<public IP>:1194
-# calls.enabled=true
+# Room displays and classroom TVs (docs/calls-screens.md). Pairing stays off until the school decides.
+# calls.display.consent=ASK_FIRST
+# calls.display.max-shown=4
+# calls.display.pairing-enabled=false
+# calls.display.code-minutes=10
+# calls.display.claim-hours=12
+# calls.display.keep-paired-options=TODAY
+# calls.display.open-codes-per-address=20
+# calls.display.open-codes-max=500
+# calls.feed.min-poll-seconds=5
+# calls.displays.pass-poll-seconds=2
+# calls.relay.pointer-per-second=4
+# calls.relay.code-per-second=1
+# calls.relay.hand-per-second=2
+# calls.purposes=meeting,standup,board
+# calls.school-timezone=America/Los_Angeles
+# calls.trusted-proxies=127.0.0.1,::1
 ```
 
 ### Personal AI keys and grading

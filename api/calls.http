@@ -1,13 +1,15 @@
 ### Calls API Tests
 
 This file exercises the routes under `/api/calls`: opening and reading a
-room, a pass into the room on Galène, a room display's watch-only pass and
-the live calls list. See
-docs/calls-architecture.md for how they work and what each returns, and
+room, a pass into the room, a room display's watch-only pass, the live
+calls list, the settings, the relay, showing a screen on the room display,
+and pairing a classroom TV. See docs/calls-architecture.md and
+docs/calls-screens.md for how they work and what each returns, and
 docs/calls-deployment.md for running a local Galène server.
 
-Calls are off by default, so set `calls.enabled=true` for the local server
-first; otherwise every request below answers 404 `calls_disabled`.
+Calls are on by default, on mesh. Requests 17 to 25 need
+`calls.display.pairing-enabled=true` in the local server's `.env`; without
+it they answer 404 `pairing_disabled`.
 
 Install the **REST Client** extension in VS Code and select the `local`
 environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
@@ -20,6 +22,8 @@ that exists on your server; the admin may open any group's room.
 
 @pageOrigin = http://localhost:4500
 @groupId = 1
+# Someone's identity in the call, from the room's people on the call page.
+@identity = someoneInTheCall
 
 ### 1. Sign in
 
@@ -68,8 +72,9 @@ Accept: application/json
   "contextKey": "csa"
 }
 
-### 5. A pass for the group's room -> 200 {url, group, token, expiresIn, canModerate}
-# 503 MEDIA_UNAVAILABLE until GALENE_URL and GALENE_KEY are set and Galène answers.
+### 5. A pass for the group's room -> 200 {url, group, token, expiresIn, canModerate, media, iceServers}
+# Under mesh url is "mesh". Under Galène, 503 MEDIA_UNAVAILABLE until GALENE_URL and GALENE_KEY are set
+# and Galène answers.
 
 POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/token
 Origin: {{pageOrigin}}
@@ -78,7 +83,8 @@ Content-Type: application/json
 Accept: application/json
 
 ### 6. A room display's pass -> 200, canModerate false and a token whose permissions are []
-# Moderators only (the admin is one); 403 NOT_A_MODERATOR for anyone else.
+# Moderators only (the admin is one); 403 NOT_A_MODERATOR for anyone else. Galène only: under mesh
+# it answers 503 MEDIA_UNAVAILABLE, since a mesh call can't send video to a TV.
 
 POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/display
 Origin: {{pageOrigin}}
@@ -111,3 +117,182 @@ Accept: application/json
 
 GET {{baseUrl}}/api/calls/{{openCall.response.body.id}}
 Accept: application/json
+
+### 10. How calls are set up -> 200 {media, mediaConfigured, feed: {minPollSeconds}, features}
+# features holds Booleans and Numbers only, never a secret.
+
+GET {{baseUrl}}/api/calls/settings
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 11. The same for a page nobody signed into (a TV showing its code) -> 200 {media, features}
+# Free: it answers without a login, with the Boolean switches only.
+
+GET {{baseUrl}}/api/calls/settings/public
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 12. Raise a hand through the relay -> 204 while you are in the call
+# From here, outside the call, it answers 403 NOT_IN_CALL.
+
+POST {{baseUrl}}/api/calls/relay
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "callId": {{openCall.response.body.id}},
+  "channel": "hand",
+  "payload": {"action": "raise"}
+}
+
+### 13. A channel nobody registered -> 404 UNKNOWN_CHANNEL
+
+POST {{baseUrl}}/api/calls/relay
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "callId": {{openCall.response.body.id}},
+  "channel": "no-such-channel",
+  "payload": {}
+}
+
+### 14. Ask to show someone's screen on the room display -> 204, and they are asked to Allow
+# 404 PARTICIPANT_NOT_FOUND unless @identity is in the call; 409 DISPLAY_FULL at max-shown.
+# show-only is the same in place of every other screen.
+
+POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/participants/{{identity}}/show
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 15. Take that screen off the display -> 204, and their Allow is cleared
+
+POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/participants/{{identity}}/hide
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 16. Allow my own screen on the display -> 200 {pass}, or 404 NOT_ASKED when nobody asked
+# display/leave (Not now, or Take my screen off) answers 204 whether or not it was on.
+
+POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/display/allow
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 17. A TV asks for a pairing code -> 200 {code, deviceKey, codeExpiresAt, passPollSeconds}
+# Free: the TV has no login. The TV keeps deviceKey and sends it only as a Bearer header.
+
+# @name tvCode
+POST {{baseUrl}}/api/calls/displays/codes
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 18. The TV waits for a teacher -> 200 {waiting: true, codeExpiresAt}
+# At most once every 2 seconds: 429 SLOW_DOWN with Retry-After.
+
+POST {{baseUrl}}/api/calls/displays/pass
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{tvCode.response.body.deviceKey}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 19. The teacher types the code -> 200 the screen {id, name, room, claimedAt, expiresAt, mine, lastStatus}
+# 404 CODE_NOT_VALID for a wrong, used or run-out code; 400 DM_HAS_NO_DISPLAY for a DM.
+
+# @name tvClaim
+POST {{baseUrl}}/api/calls/displays/claim
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "code": "{{tvCode.response.body.code}}",
+  "contextType": "GROUP",
+  "contextKey": "{{groupId}}",
+  "keepPaired": "TODAY",
+  "name": "Room 210 TV"
+}
+
+### 20. The TV is paired -> 200 {waiting: false, media, screen, room}
+# With ?join=1 while the room's call is live it also gets a watch pass on Galène; mesh never has one.
+
+POST {{baseUrl}}/api/calls/displays/pass?join=1
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{tvCode.response.body.deviceKey}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 21. The TV's feed -> 200 {serverTime, features, screen, room, display, sections, pollAgainAt}
+# No student's name in display until a teacher is in the call.
+
+POST {{baseUrl}}/api/calls/displays/feed
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{tvCode.response.body.deviceKey}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "status": "idle",
+  "soundBlocked": false,
+  "version": "1"
+}
+
+### 22. My paired screens and the rooms I can pair with -> 200 {screens, rooms, keepPairedOptions}
+
+GET {{baseUrl}}/api/calls/displays
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 23. Rename the screen -> 200 the screen
+# {"contextType","contextKey"} moves it (the TV is sent out with MOVED); {"renew": true} renews it for today.
+
+PUT {{baseUrl}}/api/calls/displays/{{tvClaim.response.body.id}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Front TV"
+}
+
+### 24. Unpair it -> 204, and the TV is sent out with UNPAIRED
+
+DELETE {{baseUrl}}/api/calls/displays/{{tvClaim.response.body.id}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 25. The unpaired TV's key -> 401 UNPAIRED, so it shows a new code
+
+POST {{baseUrl}}/api/calls/displays/pass
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{tvCode.response.body.deviceKey}}
+Content-Type: application/json
+Accept: application/json
+
+{}
