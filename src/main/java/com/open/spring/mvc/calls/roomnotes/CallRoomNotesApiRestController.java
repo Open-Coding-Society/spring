@@ -30,17 +30,28 @@ public class CallRoomNotesApiRestController {
         this.notes = notes;
     }
 
-    /** POST /api/calls/{id}/notes/{start|stop|ok|withdraw}: 200 {running, ok}. */
-    @PostMapping("/api/calls/{id:\\d+}/notes/{action:start|stop|ok|withdraw}")
-    public CallRoomNotesService.View act(@PathVariable long id, @PathVariable String action,
-            Authentication authentication, HttpServletRequest request) {
-        var person = calls.signedIn(authentication, request);
-        return switch (action) {
-            case "start" -> notes.start(person, id);
-            case "stop" -> notes.stop(person, id);
-            case "ok" -> notes.ok(person, id);
-            default -> notes.withdraw(person, id);
-        };
+    /** POST /api/calls/{id}/notes/start: 200 {running: true, ok}; a moderator in the call. */
+    @PostMapping("/api/calls/{id:\\d+}/notes/start")
+    public CallRoomNotesService.View start(@PathVariable long id, Authentication authentication, HttpServletRequest request) {
+        return notes.start(calls.signedIn(authentication, request), id);
+    }
+
+    /** POST /api/calls/{id}/notes/stop: 200 {running: false}; nothing is saved. */
+    @PostMapping("/api/calls/{id:\\d+}/notes/stop")
+    public CallRoomNotesService.View stop(@PathVariable long id, Authentication authentication, HttpServletRequest request) {
+        return notes.stop(calls.signedIn(authentication, request), id);
+    }
+
+    /** POST /api/calls/{id}/notes/ok: the presenter OKs their screen being in the notes. */
+    @PostMapping("/api/calls/{id:\\d+}/notes/ok")
+    public CallRoomNotesService.View ok(@PathVariable long id, Authentication authentication, HttpServletRequest request) {
+        return notes.ok(calls.signedIn(authentication, request), id);
+    }
+
+    /** POST /api/calls/{id}/notes/withdraw: the presenter's screen stays out of these notes. */
+    @PostMapping("/api/calls/{id:\\d+}/notes/withdraw")
+    public CallRoomNotesService.View withdraw(@PathVariable long id, Authentication authentication, HttpServletRequest request) {
+        return notes.withdraw(calls.signedIn(authentication, request), id);
     }
 
     /** POST /api/calls/{id}/notes/save {headings, stills}: 200 {recordId}; the notes end. */
