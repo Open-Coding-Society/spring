@@ -7,7 +7,7 @@ and pairing a classroom TV. See docs/calls-architecture.md and
 docs/calls-screens.md for how they work and what each returns, and
 docs/calls-deployment.md for running a local Galène server.
 
-Calls are on by default, on mesh. Requests 17 to 25 need
+Calls are on by default, on mesh. Requests 19 to 27 need
 `calls.display.pairing-enabled=true` in the local server's `.env`; without
 it they answer 404 `pairing_disabled`.
 
@@ -165,7 +165,6 @@ Accept: application/json
 
 ### 14. Ask to show someone's screen on the room display -> 204, and they are asked to Allow
 # 404 PARTICIPANT_NOT_FOUND unless @identity is in the call; 409 DISPLAY_FULL at max-shown.
-# show-only is the same in place of every other screen.
 
 POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/participants/{{identity}}/show
 Origin: {{pageOrigin}}
@@ -173,7 +172,16 @@ X-Origin: client
 Content-Type: application/json
 Accept: application/json
 
-### 15. Take that screen off the display -> 204, and their Allow is cleared
+### 15. Show only that screen, in place of every other one on the display -> 204, and they are asked to Allow
+# 404 PARTICIPANT_NOT_FOUND unless @identity is in the call.
+
+POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/participants/{{identity}}/show-only
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 16. Take that screen off the display -> 204, and their Allow is cleared
 
 POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/participants/{{identity}}/hide
 Origin: {{pageOrigin}}
@@ -181,8 +189,7 @@ X-Origin: client
 Content-Type: application/json
 Accept: application/json
 
-### 16. Allow my own screen on the display -> 200 {pass}, or 404 NOT_ASKED when nobody asked
-# display/leave (Not now, or Take my screen off) answers 204 whether or not it was on.
+### 17. Allow my own screen on the display -> 200 {pass}, or 404 NOT_ASKED when nobody asked
 
 POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/display/allow
 Origin: {{pageOrigin}}
@@ -190,7 +197,15 @@ X-Origin: client
 Content-Type: application/json
 Accept: application/json
 
-### 17. A TV asks for a pairing code -> 200 {code, deviceKey, codeExpiresAt, passPollSeconds}
+### 18. Not now, or take my own screen off the display -> 204, whether or not it was on
+
+POST {{baseUrl}}/api/calls/{{openCall.response.body.id}}/display/leave
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 19. A TV asks for a pairing code -> 200 {code, deviceKey, codeExpiresAt, passPollSeconds}
 # Free: the TV has no login. The TV keeps deviceKey and sends it only as a Bearer header.
 
 # @name tvCode
@@ -200,7 +215,7 @@ X-Origin: client
 Content-Type: application/json
 Accept: application/json
 
-### 18. The TV waits for a teacher -> 200 {waiting: true, codeExpiresAt}
+### 20. The TV waits for a teacher -> 200 {waiting: true, codeExpiresAt}
 # At most once every 2 seconds: 429 SLOW_DOWN with Retry-After.
 
 POST {{baseUrl}}/api/calls/displays/pass
@@ -212,7 +227,7 @@ Accept: application/json
 
 {}
 
-### 19. The teacher types the code -> 200 the screen {id, name, room, claimedAt, expiresAt, mine, lastStatus}
+### 21. The teacher types the code -> 200 the screen {id, name, room, claimedAt, expiresAt, mine, lastStatus}
 # 404 CODE_NOT_VALID for a wrong, used or run-out code; 400 DM_HAS_NO_DISPLAY for a DM.
 
 # @name tvClaim
@@ -230,7 +245,7 @@ Accept: application/json
   "name": "Room 210 TV"
 }
 
-### 20. The TV is paired -> 200 {waiting: false, media, screen, room}
+### 22. The TV is paired -> 200 {waiting: false, media, screen, room}
 # With ?join=1 while the room's call is live it also gets a watch pass on Galène; mesh never has one.
 
 POST {{baseUrl}}/api/calls/displays/pass?join=1
@@ -242,7 +257,7 @@ Accept: application/json
 
 {}
 
-### 21. The TV's feed -> 200 {serverTime, features, screen, room, display, sections, pollAgainAt}
+### 23. The TV's feed -> 200 {serverTime, features, screen, room, display, sections, pollAgainAt}
 # No student's name in display until a teacher is in the call.
 
 POST {{baseUrl}}/api/calls/displays/feed
@@ -258,14 +273,14 @@ Accept: application/json
   "version": "1"
 }
 
-### 22. My paired screens and the rooms I can pair with -> 200 {screens, rooms, keepPairedOptions}
+### 24. My paired screens and the rooms I can pair with -> 200 {screens, rooms, keepPairedOptions}
 
 GET {{baseUrl}}/api/calls/displays
 Origin: {{pageOrigin}}
 X-Origin: client
 Accept: application/json
 
-### 23. Rename the screen -> 200 the screen
+### 25. Rename the screen -> 200 the screen
 # {"contextType","contextKey"} moves it (the TV is sent out with MOVED); {"renew": true} renews it for today.
 
 PUT {{baseUrl}}/api/calls/displays/{{tvClaim.response.body.id}}
@@ -278,7 +293,7 @@ Accept: application/json
   "name": "Front TV"
 }
 
-### 24. Unpair it -> 204, and the TV is sent out with UNPAIRED
+### 26. Unpair it -> 204, and the TV is sent out with UNPAIRED
 
 DELETE {{baseUrl}}/api/calls/displays/{{tvClaim.response.body.id}}
 Origin: {{pageOrigin}}
@@ -286,7 +301,7 @@ X-Origin: client
 Content-Type: application/json
 Accept: application/json
 
-### 25. The unpaired TV's key -> 401 UNPAIRED, so it shows a new code
+### 27. The unpaired TV's key -> 401 UNPAIRED, so it shows a new code
 
 POST {{baseUrl}}/api/calls/displays/pass
 Origin: {{pageOrigin}}
