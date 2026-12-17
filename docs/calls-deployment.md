@@ -16,6 +16,10 @@ and keeps a connection of its own to each call, so Galène needs no accounts and
 This guide sets one up and turns calls on. How the calls code works is in
 [calls-architecture.md](calls-architecture.md).
 
+What calls keep, where, for how long and who can see it is in [calls-privacy.md](calls-privacy.md): the
+data sheet Spring serves to anyone at `GET /api/calls/privacy` and Pages shows at `/calls/privacy/`. Spring
+reads it from `docs/data-inventory.yml` in the folder it starts in, which the Docker image has.
+
 ## Production with Docker
 
 This does steps 1 to 3 below for you, on Spring's server or a server of its own. Do it in this order.

@@ -279,12 +279,13 @@ public class SecurityConfig {
                         // ========== CALLS: NO ACCOUNT, OR A KEY INSTEAD ==========
                         // Every calls request outside this block is for members (the default below). Calls has
                         // exactly five requests anyone may make (CallFreeRoutesTest): a TV opening its pairing
-                        // code and the public settings here, a guest's two door routes and the privacy sheet
-                        // once their features add them. A key route is reached only with its key: the key
-                        // filter (CallKeyAuthenticationFilter) turns a paired TV's key into ROLE_CALL_DISPLAY.
+                        // code, the public settings and the privacy sheet here, and a guest's two door routes
+                        // below. A key route is reached only with its key: the key filter
+                        // (CallKeyAuthenticationFilter) turns a paired TV's key into ROLE_CALL_DISPLAY.
                         // Each handler checks the same again (the page's origin, the key, the teacher).
                         .requestMatchers(HttpMethod.POST, "/api/calls/displays/codes").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/calls/settings/public").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/calls/privacy").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/calls/displays/pass", "/api/calls/displays/feed").hasAuthority("ROLE_CALL_DISPLAY")
                         .requestMatchers(HttpMethod.POST, "/api/calls/displays/claim").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/calls/displays").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
@@ -391,6 +392,7 @@ public class SecurityConfig {
         policy.put("GET /api/ui-builder/published/*", "permitAll");
         policy.put("POST /api/calls/displays/codes", "permitAll");
         policy.put("GET /api/calls/settings/public", "permitAll");
+        policy.put("GET /api/calls/privacy", "permitAll");
         policy.put("POST /api/calls/displays/pass", "ROLE_CALL_DISPLAY");
         policy.put("POST /api/calls/displays/feed", "ROLE_CALL_DISPLAY");
         policy.put("POST /api/calls/displays/claim", "ROLE_TEACHER|ROLE_ADMIN");

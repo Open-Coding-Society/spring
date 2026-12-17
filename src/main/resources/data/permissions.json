@@ -26,6 +26,7 @@
     "GET /api/calls/settings/public",
     "POST /api/calls/guests/invite-info",
     "POST /api/calls/guests/join",
+    "GET /api/calls/privacy",
     "POST /api/cs-pathway/setup-report/{pairingCode}",
     "GET /api/grades/read-gist/{id}",
     "GET /api/leaderboard",
