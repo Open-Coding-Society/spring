@@ -26,7 +26,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * The TV quiz. Sets: GET/POST /api/calls/quiz-sets, PUT/DELETE /api/calls/quiz-sets/{id}, POST
  * /api/calls/quiz-sets/{id}/approve (staff). A run in a class's call: POST /api/calls/{id}/quiz/{start, next,
  * reveal, end} (moderators), GET /api/calls/{id}/quiz (ETag; 304 when nothing changed) and POST
- * /api/calls/{id}/quiz/answer for phones in the class. Every route is signed in from an OCS page.
+ * /api/calls/{id}/quiz/answer for phones in the class. Paper cards: PUT/GET /api/calls/quiz/cards (staff) and
+ * POST /api/calls/{id}/quiz/card-answers (moderators). Every route is signed in from an OCS page.
  */
 @RestController
 public class CallQuizRestController {
@@ -34,11 +35,14 @@ public class CallQuizRestController {
     private final CallApiRestController calls;
     private final CallQuizSets sets;
     private final CallQuizService runs;
+    private final CallQuizCards cards;
 
-    public CallQuizRestController(CallApiRestController calls, CallQuizSets sets, CallQuizService runs) {
+    public CallQuizRestController(CallApiRestController calls, CallQuizSets sets, CallQuizService runs,
+            CallQuizCards cards) {
         this.calls = calls;
         this.sets = sets;
         this.runs = runs;
+        this.cards = cards;
     }
 
     // ---- sets ----
@@ -112,5 +116,26 @@ public class CallQuizRestController {
     public CallQuizService.Answered answer(@PathVariable long id, @RequestBody CallQuizService.AnswerRequest body,
             Authentication authentication, HttpServletRequest request) {
         return runs.answer(calls.signedIn(authentication, request), id, body);
+    }
+
+    // ---- paper cards ----
+
+    @PutMapping("/api/calls/quiz/cards")
+    public CallQuizCards.Cards assign(@RequestBody CallQuizCards.CardsRequest body, Authentication authentication,
+            HttpServletRequest request) {
+        return cards.assign(calls.signedIn(authentication, request), body);
+    }
+
+    @GetMapping("/api/calls/quiz/cards")
+    public CallQuizCards.Cards cards(@RequestParam(required = false) String course, Authentication authentication,
+            HttpServletRequest request) {
+        return cards.list(calls.signedIn(authentication, request), course);
+    }
+
+    @PostMapping("/api/calls/{id:\\d+}/quiz/card-answers")
+    public CallQuizService.CardsRead cardAnswers(@PathVariable long id,
+            @RequestBody CallQuizService.CardAnswersRequest body, Authentication authentication,
+            HttpServletRequest request) {
+        return runs.cardAnswers(calls.signedIn(authentication, request), id, body);
     }
 }

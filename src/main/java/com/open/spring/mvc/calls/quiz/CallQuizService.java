@@ -28,6 +28,7 @@ import com.open.spring.mvc.calls.CallScheduler;
 import com.open.spring.mvc.calls.lifecycle.CallEnded;
 import com.open.spring.mvc.calls.security.CallRoles;
 import com.open.spring.mvc.person.Person;
+import com.open.spring.mvc.person.PersonJpaRepository;
 
 /**
  * The TV quiz, run in a class's call. A moderator starts an approved set of that class, moves to each
@@ -50,8 +51,15 @@ public class CallQuizService {
 
     public record AnswerRequest(Integer index, Integer choice) {}
 
+    public record CardAnswer(Integer card, Integer choice) {}
+
+    public record CardAnswersRequest(Integer index, List<CardAnswer> answers) {}
+
     /** The answer that stands for this person and question: the first one. */
     public record Answered(int index, int choice) {}
+
+    /** What the scanner's cards did: counted, cards nobody holds, cards whose student had answered already. */
+    public record CardsRead(int counted, List<Integer> unassigned, List<Integer> already) {}
 
     /** A phone's view of the quiz and its ETag. */
     public record PhoneView(Map<String, Object> body, String etag) {}
@@ -88,10 +96,12 @@ public class CallQuizService {
     }
 
     private final CallQuizSets sets;
+    private final CallQuizCards cards;
     private final CallQuizTeams teams;
     private final CallRoomService rooms;
     private final CallDirectory directory;
     private final CallPolicySettings policy;
+    private final PersonJpaRepository people;
     private final CallQuizProperties quiz;
     private final CallScheduler scheduler;
     private final Clock clock;
@@ -100,18 +110,22 @@ public class CallQuizService {
     private long nextRun = 1;
 
     @Autowired
-    public CallQuizService(CallQuizSets sets, CallQuizTeams teams, CallRoomService rooms, CallDirectory directory,
-            CallPolicySettings policy, CallQuizProperties quiz, CallScheduler scheduler) {
-        this(sets, teams, rooms, directory, policy, quiz, scheduler, Clock.systemUTC());
+    public CallQuizService(CallQuizSets sets, CallQuizCards cards, CallQuizTeams teams, CallRoomService rooms,
+            CallDirectory directory, CallPolicySettings policy, PersonJpaRepository people, CallQuizProperties quiz,
+            CallScheduler scheduler) {
+        this(sets, cards, teams, rooms, directory, policy, people, quiz, scheduler, Clock.systemUTC());
     }
 
-    CallQuizService(CallQuizSets sets, CallQuizTeams teams, CallRoomService rooms, CallDirectory directory,
-            CallPolicySettings policy, CallQuizProperties quiz, CallScheduler scheduler, Clock clock) {
+    CallQuizService(CallQuizSets sets, CallQuizCards cards, CallQuizTeams teams, CallRoomService rooms,
+            CallDirectory directory, CallPolicySettings policy, PersonJpaRepository people, CallQuizProperties quiz,
+            CallScheduler scheduler, Clock clock) {
         this.sets = sets;
+        this.cards = cards;
         this.teams = teams;
         this.rooms = rooms;
         this.directory = directory;
         this.policy = policy;
+        this.people = people;
         this.quiz = quiz;
         this.scheduler = scheduler;
         this.clock = clock;
@@ -196,6 +210,52 @@ public class CallQuizService {
         }
         directory.publish(room.getRoomName());
         return status;
+    }
+
+    /**
+     * POST /api/calls/{id}/quiz/card-answers {index, answers: [{card, choice}]}: the cards a moderator's
+     * scanner read, each as its student's answer, until the reveal. A student who answered already keeps that
+     * answer; a card nobody holds is reported back.
+     */
+    public CardsRead cardAnswers(Person person, long callId, CardAnswersRequest body) {
+        CallRoomEntity room = moderated(person, callId);
+        if (body == null || body.index() == null || body.answers() == null) {
+            throw notValid();
+        }
+        CardsRead read;
+        synchronized (this) {
+            Run run = runs.get(room.getId());
+            if (run == null || run.state != State.QUESTION || body.index() != run.index) {
+                throw closed();
+            }
+            int choices = run.question().choices().size();
+            for (CardAnswer answer : body.answers()) {
+                if (answer == null || answer.card() == null || answer.choice() == null || answer.choice() < 0
+                        || answer.choice() >= choices) {
+                    throw notValid();
+                }
+            }
+            Map<Integer, String> holders = cards.holders(run.course);
+            Map<String, Integer> answers = run.answers.get(run.index);
+            int counted = 0;
+            List<Integer> unassigned = new ArrayList<>();
+            List<Integer> already = new ArrayList<>();
+            for (CardAnswer answer : body.answers()) {
+                String uid = holders.get(answer.card());
+                if (uid == null) {
+                    unassigned.add(answer.card());
+                } else if (answers.containsKey(uid)) {
+                    already.add(answer.card());
+                } else {
+                    answers.put(uid, answer.choice());
+                    run.players.computeIfAbsent(uid, key -> teamOfUid(key, run.course));
+                    counted++;
+                }
+            }
+            read = new CardsRead(counted, unassigned, already);
+        }
+        publishSoon(room);
+        return read;
     }
 
     // ---- the phones ----
@@ -417,6 +477,11 @@ public class CallQuizService {
             }
             directory.publish(room.getRoomName());
         }, ANSWERS_PUBLISHED);
+    }
+
+    private String teamOfUid(String uid, String course) {
+        Person person = people.findByUid(uid);
+        return person == null ? CallQuizTeams.CLASS : teams.teamOf(person, course);
     }
 
     private Run running(CallRoomEntity room) {

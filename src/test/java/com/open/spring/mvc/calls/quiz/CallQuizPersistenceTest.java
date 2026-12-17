@@ -1,6 +1,7 @@
 package com.open.spring.mvc.calls.quiz;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,12 +29,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.open.spring.mvc.calls.CallsProperties;
 
 /**
- * Quiz sets through JPA against a real SQLite file, on the table the initializer creates: a set's
- * questions as long JSON text and a class's sets newest first.
+ * Quiz sets and answer cards through JPA against a real SQLite file, on the tables the initializers create:
+ * a set's questions as long JSON text, a class's sets newest first, and one card number per class.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({CallQuizSetTableInitializer.class, CallQuizPersistenceTest.Config.class})
+@Import({CallQuizSetTableInitializer.class, CallQuizCardTableInitializer.class, CallQuizPersistenceTest.Config.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CallQuizPersistenceTest {
 
@@ -73,13 +75,17 @@ class CallQuizPersistenceTest {
     }
 
     @Autowired private CallQuizSetTableInitializer setTable;
+    @Autowired private CallQuizCardTableInitializer cardTable;
     @Autowired private CallQuizSetJpaRepository sets;
+    @Autowired private CallQuizCardJpaRepository cards;
     @Autowired private JdbcTemplate jdbc;
 
     @BeforeEach
     void setUp() {
         setTable.initialize();
+        cardTable.initialize();
         jdbc.execute("DELETE FROM call_quiz_set");
+        jdbc.execute("DELETE FROM call_quiz_card");
     }
 
     private CallQuizSetEntity set(String course, String title, Instant updatedAt, String questions) {
@@ -94,10 +100,21 @@ class CallQuizPersistenceTest {
         return sets.save(set);
     }
 
+    private CallQuizCardEntity card(String course, int number, String uid) {
+        CallQuizCardEntity card = new CallQuizCardEntity();
+        card.setCourse(course);
+        card.setCardNumber(number);
+        card.setStudentUid(uid);
+        card.setCreatedAt(NOW);
+        return card;
+    }
+
     @Test
-    void theInitializerMakesEveryColumnTheEntityReads() {
+    void theInitializersMakeEveryColumnTheEntitiesRead() {
         assertEquals(List.of("id", "owner_uid", "course", "title", "questions", "status", "approved_by_uid", "created_at",
                 "updated_at"), jdbc.queryForList("SELECT name FROM pragma_table_info('call_quiz_set')", String.class));
+        assertEquals(List.of("id", "course", "card_number", "student_uid", "created_at"),
+                jdbc.queryForList("SELECT name FROM pragma_table_info('call_quiz_card')", String.class));
     }
 
     @Test
@@ -110,5 +127,15 @@ class CallQuizPersistenceTest {
         assertEquals(List.of(second.getId(), first.getId()),
                 sets.findByCourseOrderByUpdatedAtDesc("CSA").stream().map(CallQuizSetEntity::getId).toList());
         assertEquals(long30, sets.findById(first.getId()).orElseThrow().getQuestions());
+    }
+
+    @Test
+    void aCardNumberIsOncePerClassAndANewListReplacesTheOld() {
+        cards.saveAll(List.of(card("CSA", 1, "ada"), card("CSA", 2, "niko"), card("CSP", 1, "grace")));
+        assertThrows(DataAccessException.class, () -> cards.saveAll(List.of(card("CSA", 1, "eve"))));
+        assertEquals(List.of(1, 2), cards.findByCourseOrderByCardNumberAsc("CSA").stream()
+                .map(CallQuizCardEntity::getCardNumber).toList());
+        assertEquals(2, cards.deleteByCourse("CSA"));
+        assertEquals(1, cards.count());
     }
 }
