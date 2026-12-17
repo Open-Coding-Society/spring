@@ -489,18 +489,9 @@ public class CalendarEventApiRestController {
         return userDetails != null ? userDetails.getUsername() : null;
     }
 
+    // Every events route reads through the service's one visibility rule (personal and team events).
     private List<CalendarEventEntity> filterForCurrentUser(List<CalendarEventEntity> events, String individual) {
-        if (individual == null || individual.isBlank()) {
-            return events;
-        }
-
-        List<CalendarEventEntity> visibleEvents = new ArrayList<>();
-        for (CalendarEventEntity event : events) {
-            if (event.getIndividual() == null || event.getIndividual().isBlank() || individual.equalsIgnoreCase(event.getIndividual())) {
-                visibleEvents.add(event);
-            }
-        }
-        return visibleEvents;
+        return calendarEventService.visibleTo(events, individual);
     }
 
     /**

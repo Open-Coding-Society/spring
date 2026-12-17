@@ -55,6 +55,8 @@ public class CalendarEventApiRestControllerTest {
     @BeforeEach
     public void setup() {
         MockitoAnnotations.openMocks(this);
+        // Who may see which event is the service's one rule, tested in CalendarTeamVisibilityTest; here every event shows.
+        when(calendarEventService.visibleTo(any(), any())).thenAnswer(call -> call.getArgument(0));
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))

@@ -20,6 +20,9 @@ public class CalendarEventService {
     @Autowired
     private CalendarEventJpaRepository calendarEventRepository;
 
+    @Autowired
+    private CalendarTeamVisibility teamVisibility;
+
     private static final int MAX_DAYS_AHEAD = 365;
 
     // Save a new event
@@ -46,6 +49,23 @@ public class CalendarEventService {
         event.setType(type);
         event.setPeriod(period);
         calendarEventRepository.save(event);
+    }
+
+    /**
+     * The events someone may see, the one rule every read of /api/calendar that returns events goes through:
+     * a personal event (an individual set) only by that person, and a team's event as CalendarTeamVisibility
+     * says (calendar.team-events-visible-to). uid is the signed-in person's, or null; with no one signed in a
+     * personal event shows as it always has.
+     */
+    public List<CalendarEventEntity> visibleTo(List<CalendarEventEntity> events, String uid) {
+        List<CalendarEventEntity> visible = events;
+        if (uid != null && !uid.isBlank()) {
+            visible = events.stream()
+                    .filter(event -> event.getIndividual() == null || event.getIndividual().isBlank()
+                            || uid.equalsIgnoreCase(event.getIndividual()))
+                    .toList();
+        }
+        return teamVisibility.visibleTo(visible, uid);
     }
 
     // Get events by a specific date
