@@ -94,11 +94,12 @@ public final class CapstoneTestTeams implements AutoCloseable {
 
     /**
      * CallExceptionHandler's own answers, for the andon and handoff controllers: the integrator adds their package
-     * markers to its basePackageClasses (AndonExceptionHandlerSliceTest checks that), and until then these tests
-     * reach the same methods through this subclass.
+     * markers to its basePackageClasses (AndonExceptionHandlerScopeTest checks that), and until then these tests
+     * reach the same methods through this subclass. It is an inner class, not a static one, so component scanning
+     * (an MVC slice's or the application's) never picks it up as a second CallExceptionHandler.
      */
     @RestControllerAdvice(basePackageClasses = { AndonPackage.class, TeamHandoffPackage.class })
-    public static class Advice extends CallExceptionHandler {
+    public class Advice extends CallExceptionHandler {
         public Advice(ObjectProvider<CallsProperties> properties) {
             super(properties);
         }
