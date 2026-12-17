@@ -263,6 +263,17 @@ public class CallGuestSpeakers {
         });
     }
 
+    /**
+     * The name a guest speaker goes by in this room ("Dr. Rao (UCSD)"), from their invite; empty for
+     * anyone who isn't a guest here. A guest has no account, so this is how the call names them.
+     */
+    public Optional<String> labelIn(String roomName, String identity) {
+        return sessions.values().stream()
+                .filter(session -> session.roomName().equals(roomName) && session.identity().equals(identity))
+                .map(Session::label)
+                .findFirst();
+    }
+
     /** The guests in the room or waiting paused, by identity: {name, organization, label}. */
     public Map<String, Object> namesIn(String roomName) {
         Set<String> held = new HashSet<>();

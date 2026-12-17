@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -163,6 +164,9 @@ class CallGuestJoinTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> section = (Map<String, Object>) new CallGuestSection(guests.speakers).stateFor(room).orElseThrow();
         assertEquals(Map.of("name", "Dr. Rao", "organization", "UCSD", "label", "Dr. Rao (UCSD)"), section.get(identity));
+        assertEquals(Optional.of("Dr. Rao (UCSD)"), guests.speakers.labelIn(roomName, identity));
+        assertEquals(Optional.empty(), guests.speakers.labelIn("another-room", identity), "only in the invite's room");
+        assertEquals(Optional.empty(), guests.speakers.labelIn(roomName, CallTestStore.identityOf("mort")), "a person is no guest");
     }
 
     @Test
