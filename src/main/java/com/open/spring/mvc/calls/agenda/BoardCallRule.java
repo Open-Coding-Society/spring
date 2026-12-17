@@ -1,7 +1,10 @@
 package com.open.spring.mvc.calls.agenda;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.open.spring.mvc.calls.CallContextType;
@@ -30,12 +33,24 @@ public class BoardCallRule implements CallJoinRule {
 
     private final GroupsJpaRepository groups;
     private final CallPolicySettings policy;
-    private final CapstoneGroupMap teams;
+    private final Supplier<CapstoneGroupMap> teams;
+    private CapstoneGroupMap teamMap;
+
+    /**
+     * The app's map of teams when it has one; the calls beans can also start on their own (CallsBootTest), and
+     * then the map is read from data/capstone_groups.json the first time a board call asks.
+     */
+    @Autowired
+    public BoardCallRule(GroupsJpaRepository groups, CallPolicySettings policy, ObjectProvider<CapstoneGroupMap> teams) {
+        this.groups = groups;
+        this.policy = policy;
+        this.teams = () -> teams.getIfAvailable(CapstoneGroupMap::new);
+    }
 
     public BoardCallRule(GroupsJpaRepository groups, CallPolicySettings policy, CapstoneGroupMap teams) {
         this.groups = groups;
         this.policy = policy;
-        this.teams = teams;
+        this.teams = () -> teams;
     }
 
     @Override
@@ -59,8 +74,15 @@ public class BoardCallRule implements CallJoinRule {
             return false;
         }
         return groups.findById(Long.valueOf(room.getContextKey()))
-                .map(group -> teams.all().containsValue(group.getName()))
+                .map(group -> teamMap().all().containsValue(group.getName()))
                 .orElse(false);
+    }
+
+    private synchronized CapstoneGroupMap teamMap() {
+        if (teamMap == null) {
+            teamMap = teams.get();
+        }
+        return teamMap;
     }
 
     // A mentor or a guest, as CallPolicy reads the roles: a teacher who also holds the mentor role is a teacher.
