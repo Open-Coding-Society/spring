@@ -76,7 +76,7 @@ reported back (`unassigned`).
 | `POST /api/calls/quiz-sets/{id}/approve` | staff | Approves a proposed set. |
 | `POST /api/calls/{id}/quiz/start` | a moderator of the call | `{setId}`. |
 | `POST /api/calls/{id}/quiz/next`, `/reveal`, `/end` | a moderator of the call | The run's state, as the room section shows it. |
-| `GET /api/calls/{id}/quiz` | members of the class | The phone's view, with an `ETag`. |
+| `GET /api/calls/{id}/quiz` | members of the class | The phone's view, with an `ETag` (also in the body as `etag`, since a page on another origin can't read the header). |
 | `POST /api/calls/{id}/quiz/answer` | members of the class | `{index, choice}`: `{index, choice}` that stands. |
 | `PUT /api/calls/quiz/cards` | staff | `{course, assignments: [{card, uid}]}`: `{course, cards: [{card, uid, name}]}`. 400 `CARDS_NOT_VALID`. |
 | `GET /api/calls/quiz/cards?course=` | staff | The class's cards. |

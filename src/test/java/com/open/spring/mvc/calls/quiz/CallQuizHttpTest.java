@@ -236,6 +236,19 @@ class CallQuizHttpTest {
     }
 
     @Test
+    void theBodyCarriesItsETagSoAPageThatCannotReadTheHeaderCanAskWithIt() throws Exception {
+        MvcResult none = view(ada).andExpect(status().isOk()).andReturn();
+        assertEquals(none.getResponse().getHeader("ETag"), JSON.readTree(none.getResponse().getContentAsString()).get("etag").asText(),
+                "no quiz yet");
+        run("start", "{\"setId\":" + approvedSet() + "}").andExpect(status().isOk());
+        MvcResult waiting = view(ada).andExpect(status().isOk()).andReturn();
+        String etag = JSON.readTree(waiting.getResponse().getContentAsString()).get("etag").asText();
+        assertEquals(waiting.getResponse().getHeader("ETag"), etag);
+        mvc.perform(fromPage(get("/api/calls/" + room.getId() + "/quiz")).principal(ada).header("If-None-Match", etag))
+                .andExpect(status().isNotModified());
+    }
+
+    @Test
     void theRevealShowsCountsAndTheRightAnswerButNeverWho() throws Exception {
         run("start", "{\"setId\":" + approvedSet() + "}").andExpect(status().isOk());
         run("next", "{}").andExpect(status().isOk());

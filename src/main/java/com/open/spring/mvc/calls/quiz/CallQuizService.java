@@ -271,7 +271,7 @@ public class CallQuizService {
             body.put("serverTime", now.toString());
             if (run == null) {
                 body.put("state", "none");
-                return new PhoneView(body, "\"quiz-none\"");
+                return withETag(body, "\"quiz-none\"");
             }
             String team = teams.teamOf(person, run.course);
             if (!CallRoles.isStaff(person)) {
@@ -300,8 +300,14 @@ public class CallQuizService {
             }
             boolean open = run.state == State.QUESTION && now.isBefore(run.endsAt);
             String etag = "\"quiz-" + run.id + "-" + run.version + "-" + (open ? 1 : 0) + "-" + (mine == null ? "x" : mine) + "\"";
-            return new PhoneView(body, etag);
+            return withETag(body, etag);
         }
+    }
+
+    // The ETag goes in the body too: a page on another origin can't read the header, and asks with this.
+    private static PhoneView withETag(Map<String, Object> body, String etag) {
+        body.put("etag", etag);
+        return new PhoneView(body, etag);
     }
 
     /**
