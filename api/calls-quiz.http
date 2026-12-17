@@ -1,0 +1,158 @@
+### TV Quiz API Tests
+
+This file exercises the TV quiz: a teacher makes a set for a class, runs it
+in the class's call (start, next, reveal, end), and a phone reads it and
+answers; then paper answer cards. See docs/calls-quiz.md for the rules and
+what each request returns.
+
+Install the **REST Client** extension in VS Code and select the `local`
+environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
+variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page,
+so each one sends `Origin` and `X-Origin: client`. Set `course` to a class
+group your server has (`courses.class-groups`).
+
+@pageOrigin = http://localhost:4500
+@course = CSA
+
+### 1. Sign in
+
+# @name loginQuiz
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Make a set -> 200, approved because a teacher made it
+# 400 QUIZ_NOT_VALID for 1 or 5 choices, too many seconds or an answer it doesn't have.
+
+# @name quizSet
+POST {{baseUrl}}/api/calls/quiz-sets
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "course": "{{course}}",
+  "title": "Arrays warm-up",
+  "questions": [
+    {"text": "int[] scores = new int[5]; What is scores.length?", "choices": ["4", "5", "6", "It depends"], "answer": 1, "seconds": 20},
+    {"text": "Which loop visits every String?", "code": "for (String name : names)", "choices": ["for-each", "index from 1"], "answer": 0, "seconds": 20}
+  ]
+}
+
+### 3. The class's sets -> 200
+
+GET {{baseUrl}}/api/calls/quiz-sets?course={{course}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. Open the class's call -> 200 with the room
+
+# @name quizRoom
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "COURSE",
+  "contextKey": "{{course}}"
+}
+
+### 5. Start the quiz -> 200 {state: "waiting"}
+# 409 QUIZ_NEEDS_CLASS in a group's call; 409 QUIZ_NOT_APPROVED for a draft.
+
+POST {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz/start
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "setId": {{quizSet.response.body.id}}
+}
+
+### 6. The first question -> 200 {state: "question"}
+
+POST {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz/next
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 7. What a phone reads -> 200 with an ETag; send it back as If-None-Match for a 304
+
+# @name phoneView
+GET {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 8. Answer -> 200 {index, choice}; the first answer stands
+
+POST {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz/answer
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "index": 0,
+  "choice": 1
+}
+
+### 9. Reveal -> 200 with reveal {answer, counts}
+
+POST {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz/reveal
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 10. End -> 200 {state: "ended", teams: [{name, points}]}; a minute later the quiz is gone
+
+POST {{baseUrl}}/api/calls/{{quizRoom.response.body.id}}/quiz/end
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 11. Give out paper cards -> 200 (staff; a new list replaces the class's old one)
+# Set the uids to students of the class; 400 CARDS_NOT_VALID for anyone else or a number used twice.
+
+PUT {{baseUrl}}/api/calls/quiz/cards
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "course": "{{course}}",
+  "assignments": [
+    {"card": 1, "uid": "callstudent1"},
+    {"card": 2, "uid": "callstudent2"}
+  ]
+}
+
+### 12. The class's cards -> 200
+
+GET {{baseUrl}}/api/calls/quiz/cards?course={{course}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json

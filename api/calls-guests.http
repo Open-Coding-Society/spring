@@ -1,0 +1,161 @@
+### Guest Speakers and Booth Guests API Tests
+
+This file exercises the outside line (a moderator invites a guest speaker;
+the guest page reads the invite and joins) and Silent Demo Night (a
+moderator makes a door code; a guest's phone lists the booths and watches
+one). See docs/calls-guests.md for the rules and what each request returns.
+
+Both are off by default: set `CALLS_GUESTS_SPEAKERS_ENABLED=true` and
+`CALLS_GUESTS_WATCH_ENABLED=true` in the local server's `.env`. Watching a
+booth needs Galène (`calls.media=galene`); under mesh the watch request
+answers 503 `MEDIA_UNAVAILABLE`.
+
+Install the **REST Client** extension in VS Code and select the `local`
+environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
+variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page,
+so each one sends `Origin` and `X-Origin: client`. Set `groupId` to a group
+that exists on your server; the admin may open any group's room.
+
+The invite's token and the door code are answered once. REST Client keeps
+them in the named responses below for the requests that follow; nothing else
+ever shows them again.
+
+@pageOrigin = http://localhost:4500
+@groupId = 1
+
+### 1. Sign in
+
+# @name loginGuests
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the group's room -> 200 with the room
+
+# @name guestRoom
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{groupId}}"
+}
+
+### 3. Invite a guest speaker for 45 minutes from now -> 200 with the token, once
+# 400 RELEASES_REQUIRED without releasesOnFile: true; 404 GUESTS_OFF while the switch is off.
+
+# @name invite
+POST {{baseUrl}}/api/calls/{{guestRoom.response.body.id}}/invites
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "guestName": "Dr. Test",
+  "organization": "Test Org",
+  "minutes": 45,
+  "releasesOnFile": true
+}
+
+### 4. The room's invites -> 200, never a token
+
+GET {{baseUrl}}/api/calls/{{guestRoom.response.body.id}}/invites
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. What the guest page shows -> 200 {guestName, organization, title, opensAt, media}
+# Needs no sign-in: the token is the only key, and it rides the body, never the URL.
+
+POST {{baseUrl}}/api/calls/guests/invite-info
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "token": "{{invite.response.body.token}}"
+}
+
+### 6. The guest joins -> 200 with a pass while a teacher is in the call, else 409 WAITING_FOR_SUPERVISOR
+
+POST {{baseUrl}}/api/calls/guests/join
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "token": "{{invite.response.body.token}}"
+}
+
+### 7. Revoke the invite -> 204, and the guest leaves the call
+
+DELETE {{baseUrl}}/api/calls/invites/{{invite.response.body.id}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 8. Make a door code for Booth Night -> 200 with the code, once
+# A moderator of every room listed; 400 CODE_NOT_VALID for a slug outside [a-z0-9-] or too many hours.
+
+# @name doorCode
+POST {{baseUrl}}/api/calls/guest-codes
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "eventSlug": "booth-night-test",
+  "roomIds": [{{guestRoom.response.body.id}}],
+  "hours": 2,
+  "mediaReleaseOnFile": true
+}
+
+### 9. The booths, as a guest's phone asks with the code -> 200
+# The code is the Bearer key. A sign-in cookie is not needed and does not help.
+
+POST {{baseUrl}}/api/calls/guests/booths
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{doorCode.response.body.code}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 10. Watch the booth -> 200 with a watch pass for its screen subgroup
+# 409 WAITING_FOR_SUPERVISOR with no teacher in the booth's call; 503 MEDIA_UNAVAILABLE under mesh.
+
+POST {{baseUrl}}/api/calls/guests/watch
+Origin: {{pageOrigin}}
+X-Origin: client
+Authorization: Bearer {{doorCode.response.body.code}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "roomId": {{guestRoom.response.body.id}}
+}
+
+### 11. Revoke the door code -> 204, and its guests stop watching
+
+DELETE {{baseUrl}}/api/calls/guest-codes/{{doorCode.response.body.id}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
