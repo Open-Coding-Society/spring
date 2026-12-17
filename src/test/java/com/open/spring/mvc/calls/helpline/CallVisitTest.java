@@ -34,7 +34,8 @@ import com.open.spring.mvc.person.Person;
  * POST /api/calls/help-line/requests/{id}/visit: a team's own mentor answers its help line request. The
  * request leaves the line, a chat line in the team's chat says the mentor is coming, and a visit opens for
  * calls.mentors.visit-minutes (at most calls.mentors.max-visits at once). The visit's vote is an ALLOW that
- * a DENY still beats, and being let in still waits for a teacher, on Galene and on the mesh alike.
+ * a DENY still beats, and being let in still waits for a teacher (HelpLineVisitWait), even in an empty call, on
+ * Galene and on the mesh alike.
  */
 class CallVisitTest {
 
@@ -170,6 +171,41 @@ class CallVisitTest {
                 inCall(line, comet, "callteacher");
                 assertEquals(CallDecision.Outcome.ALLOW, line.calls.rules.decide(comet, mentor).outcome());
             }
+        }
+    }
+
+    @Test
+    void aVisitingMentorWaitsInAnEmptyCallUntilATeacherIsInOnBothTransports() throws Exception {
+        for (CallTestStore transport : HelpLineFixture.transports()) {
+            try (HelpLineFixture line = new HelpLineFixture(transport)) {
+                String request = line.ask("callstudent1", "csa", 3, "NORMAL");
+                line.link(request, 12);
+                CallRoomEntity comet = line.calls.service.openFor(line.calls.people.findByUid("callmentor"),
+                        CallContextType.GROUP, "12", null);
+                CallParticipant mentor = line.calls.tokens.participant(line.calls.people.findByUid("callmentor"));
+                assertEquals(CallDecision.Outcome.ALLOW, line.calls.rules.decide(comet, mentor).outcome(),
+                        "no visit: CallPolicy lets a mentor into an empty call");
+
+                visit(line, "callmentor", request).andExpect(status().isOk()).andExpect(jsonPath("$.teacherHere").value(false));
+
+                CallDecision alone = line.calls.rules.decide(comet, mentor);
+                assertEquals(CallDecision.Outcome.WAIT, alone.outcome(), "the visit's mentor waits even with nobody in");
+                assertEquals("WAITING_FOR_SUPERVISOR", alone.reason());
+                inCall(line, comet, "callteacher");
+                assertEquals(CallDecision.Outcome.ALLOW, line.calls.rules.decide(comet, mentor).outcome());
+            }
+        }
+    }
+
+    @Test
+    void aTeacherWithTheMentorRoleNeverWaitsForThemselves() {
+        try (HelpLineFixture line = new HelpLineFixture(new CallTestStore())) {
+            Person both = line.calls.person(9, "callteachermentor", "ROLE_USER", "ROLE_TEACHER", "ROLE_MENTOR");
+            CallRoomEntity comet = line.calls.service.openFor(line.calls.people.findByUid("callstudent1"),
+                    CallContextType.GROUP, "12", null);
+            line.visits.open(both.getUid(), 12, line.calls.scheduler.clock.instant().plus(Duration.ofMinutes(20)));
+            CallParticipant teacher = line.calls.tokens.participant(both);
+            assertEquals(CallDecision.Outcome.ALLOW, line.calls.rules.decide(comet, teacher).outcome());
         }
     }
 

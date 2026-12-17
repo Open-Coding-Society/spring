@@ -47,6 +47,7 @@ final class HelpLineFixture implements AutoCloseable {
     final HelpLineService service;
     final HelpLineFeedSection feed;
     final HelpLineVisitAccess access;
+    final HelpLineVisitWait wait;
     final MockMvc mvc;
     private final SingleConnectionDataSource dataSource;
 
@@ -87,7 +88,8 @@ final class HelpLineFixture implements AutoCloseable {
                 calls.groupChats, calls.rooms, calls.rules, calls.scheduler.clock);
         feed = new HelpLineFeedSection(service);
         access = new HelpLineVisitAccess(visits);
-        calls.with(access).with(feed);
+        wait = new HelpLineVisitWait(visits, calls.policy);
+        calls.with(access).with(wait).with(feed);
         mvc = MockMvcBuilders.standaloneSetup(new HelpLineApiRestController(calls.controller(), service))
                 .setControllerAdvice(calls.exceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))

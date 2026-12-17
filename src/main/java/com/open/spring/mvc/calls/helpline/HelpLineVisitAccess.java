@@ -10,7 +10,7 @@ import com.open.spring.mvc.person.Person;
 /**
  * A help line visit's vote on who may be in a team's call: ALLOW for the mentor while their visit to that
  * team is open, no vote otherwise. It never refuses anyone, any DENY (MentorCallAccess) still wins over it,
- * and being allowed in is not being let in: CallPolicy keeps the mentor in the lobby until a teacher is in.
+ * and being allowed in is not being let in: HelpLineVisitWait keeps the mentor in the lobby until a teacher is in.
  */
 @Component
 public class HelpLineVisitAccess implements CallMembershipRule {

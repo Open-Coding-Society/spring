@@ -42,8 +42,11 @@ waits, so the TV's signage shows instead; a team's room adds nothing.
   (409 `TOO_MANY_VISITS`). Visits are kept in memory: a restart closes them, the safe side.
 - `HelpLineVisitAccess`, a `CallMembershipRule`, votes ALLOW for that mentor and that team's room while the visit
   is open, and no vote otherwise. It never refuses, any DENY still wins (`MentorCallAccess`), and it never skips
-  `CallPolicy`: the mentor waits in the lobby until a teacher is in, on Galene and on the mesh alike. The answer's
-  `teacherHere` says whether a teacher is in the team's call now.
+  `CallPolicy`. The answer's `teacherHere` says whether a teacher is in the team's call now.
+- `HelpLineVisitWait`, a `CallJoinRule`, keeps the visiting mentor in the lobby until a teacher is in, even before
+  any student is, on Galene and on the mesh alike. `CallPolicy` alone lets a mentor into an empty call (whoever
+  comes second waits), so without it the mentor would sit in the team's call by themselves. It holds while the
+  visit is open; a teacher who also has the mentor role never waits.
 
 ## Settings
 
