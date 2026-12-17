@@ -31,10 +31,10 @@ import com.open.spring.mvc.calls.security.CallRoles;
 import com.open.spring.mvc.calls.security.TrustedClientAddress;
 
 /**
- * Guest speakers over a CallTestStore: the call_guest_invite table as in-memory rows behind a Mockito
- * repository that answers as the database would (CallGuestPersistenceTest runs the real queries on SQLite),
- * the guest services wired as Spring wires them, the switch on, and the join rule and the guests section in
- * the store's kit.
+ * Guest speakers and booth guests over a CallTestStore: the call_guest_invite and call_guest_code tables
+ * as in-memory rows behind Mockito repositories that answer as the database would (CallGuestPersistenceTest
+ * runs the real queries on SQLite), the guest services wired as Spring wires them, both switches on, and the
+ * join rule, the guests section and the booth pass guard in the store's kit.
  */
 public final class GuestsTestStore {
 
@@ -43,17 +43,23 @@ public final class GuestsTestStore {
     public final CallTestStore calls;
     public final CallGuestProperties settings = new CallGuestProperties();
     public final CallGuestInviteJpaRepository inviteTable = mock(CallGuestInviteJpaRepository.class);
+    public final CallGuestCodeJpaRepository codeTable = mock(CallGuestCodeJpaRepository.class);
     public final TrustedClientAddress addresses = new TrustedClientAddress(List.of("127.0.0.1", "::1"));
     public final CallGuestLimits limits;
     public final CallGuestInvites invites;
     public final CallGuestSpeakers speakers;
+    public final CallGuestCodes codes;
     public final CallGuestMeshKeyRoute meshKeys;
+    public final CallGuestCodeKeyRoute codeKeys;
     private final Map<Long, CallGuestInviteEntity> inviteRows = new LinkedHashMap<>();
+    private final Map<Long, CallGuestCodeEntity> codeRows = new LinkedHashMap<>();
     private long nextInvite = 1;
+    private long nextCode = 1;
 
     public GuestsTestStore(CallTestStore calls) {
         this.calls = calls;
         settings.setSpeakersEnabled(true);
+        settings.setWatchEnabled(true);
         tablesAnswerAsTheDatabaseWould();
         limits = new CallGuestLimits(calls.limits, addresses);
         invites = new CallGuestInvites(inviteTable, calls.service, calls.rooms, calls.properties, calls.policy, settings,
@@ -61,14 +67,19 @@ public final class GuestsTestStore {
         speakers = new CallGuestSpeakers(invites, calls.presence, calls.rules, calls.supervisor, calls.transport(),
                 calls.directory, calls.properties, calls.policy, settings, calls.scheduler, () -> calls.mesh,
                 calls.scheduler.clock);
+        codes = new CallGuestCodes(codeTable, calls.service, calls.rooms, calls.tokens, calls.presence, calls.rules,
+                calls.transport(), calls.directory, calls.properties, calls.policy, settings, calls.scheduler,
+                calls.scheduler.clock);
         meshKeys = new CallGuestMeshKeyRoute(speakers, calls.properties, settings);
-        calls.with(new CallGuestJoinRule(speakers)).with(new CallGuestSection(speakers));
+        codeKeys = new CallGuestCodeKeyRoute(codes, calls.properties, settings);
+        calls.with(new CallGuestJoinRule(speakers)).with(new CallGuestSection(speakers)).with(new CallBoothPassGuard(codes));
     }
 
     public MockMvc mvc() {
         return MockMvcBuilders.standaloneSetup(
                         new CallGuestRestController(calls.controller(), invites, speakers, limits),
-                        new CallGuestMeshRestController(calls.controller(), speakers, limits))
+                        new CallGuestMeshRestController(calls.controller(), speakers, limits),
+                        new CallGuestCodeRestController(calls.controller(), codes, limits))
                 .setControllerAdvice(calls.exceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json()
                         .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
@@ -80,7 +91,7 @@ public final class GuestsTestStore {
         return request.header("Origin", ORIGIN).header("X-Origin", "client").contentType(MediaType.APPLICATION_JSON);
     }
 
-    /** What the key filter makes of a valid guest key: the route's role and principal. */
+    /** What the key filter makes of a valid guest key or door code: the route's role and principal. */
     public static UsernamePasswordAuthenticationToken guestKey(String principal) {
         return UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 List.of(new SimpleGrantedAuthority(CallRoles.GUEST)));
@@ -104,6 +115,10 @@ public final class GuestsTestStore {
 
     public List<CallGuestInviteEntity> invites() {
         return List.copyOf(inviteRows.values());
+    }
+
+    public List<CallGuestCodeEntity> codes() {
+        return List.copyOf(codeRows.values());
     }
 
     // The repositories' queries over the rows, as the database answers them.
@@ -137,6 +152,38 @@ public final class GuestsTestStore {
                 }
             });
             finished.forEach(inviteRows::remove);
+            return finished.size();
+        });
+
+        when(codeTable.save(any(CallGuestCodeEntity.class))).thenAnswer(call -> {
+            CallGuestCodeEntity code = call.getArgument(0);
+            if (code.getId() == null) {
+                if (codeRows.values().stream().anyMatch(row -> row.getCodeHash().equals(code.getCodeHash()))) {
+                    throw new org.springframework.dao.DataIntegrityViolationException("UNIQUE constraint failed: code_hash");
+                }
+                code.setId(nextCode++);
+            }
+            codeRows.put(code.getId(), code);
+            return code;
+        });
+        when(codeTable.findById(anyLong())).thenAnswer(call -> Optional.ofNullable(codeRows.get(call.<Long>getArgument(0))));
+        when(codeTable.findByCodeHash(anyString())).thenAnswer(call -> codeRows.values().stream()
+                .filter(row -> row.getCodeHash().equals(call.getArgument(0))).findFirst());
+        when(codeTable.findByCreatedByUidAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(anyString(), any()))
+                .thenAnswer(call -> codeRows.values().stream()
+                        .filter(row -> row.getCreatedByUid().equals(call.getArgument(0)) && row.getRevokedAt() == null
+                                && row.getExpiresAt().isAfter(call.getArgument(1)))
+                        .sorted(Comparator.comparing(CallGuestCodeEntity::getCreatedAt).reversed())
+                        .toList());
+        when(codeTable.deleteFinishedBefore(any())).thenAnswer(call -> {
+            Instant cutoff = call.getArgument(0);
+            List<Long> finished = new ArrayList<>();
+            codeRows.values().forEach(row -> {
+                if (row.getExpiresAt().isBefore(cutoff) || (row.getRevokedAt() != null && row.getRevokedAt().isBefore(cutoff))) {
+                    finished.add(row.getId());
+                }
+            });
+            finished.forEach(codeRows::remove);
             return finished.size();
         });
     }
