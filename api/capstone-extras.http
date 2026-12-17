@@ -1,0 +1,132 @@
+### Capstone extras: the team pulse (andon) and the team handoff
+
+This file exercises a capstone team's light (`/api/andon`) and its handoff and reflections
+(`/api/capstone/handoff`). See docs/andon.md and docs/team-handoff.md for what each answers and who may send
+it.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. They need `calls.enabled=true`. Set
+`teamGroupId` and `nextTeamGroupId` to the ids of two groups `data/capstone_groups.json` names (the seed's
+"OCS Comm and Cap" and "Jarvis3000"). The admin is staff, so every route answers; sign in as a student on the
+team to see the reason left out, and as a mentor to see the writes refused with 403 `NOT_ON_TEAM`.
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+@nextTeamGroupId = 2
+
+### 1. Sign in
+
+# @name loginExtras
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Set the team's light -> 200 the light; staff see the reason
+# 400 INVALID_COLOR for anything but GREEN, YELLOW or RED; 400 REASON_TOO_LONG past 200 characters.
+
+PUT {{baseUrl}}/api/andon/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "color": "RED",
+  "reason": "Login is broken on the test server"
+}
+
+### 3. Every team's light in CSA -> 200 {serverTime, refreshSeconds, course: "CSA", canAcknowledge, teams}
+
+GET {{baseUrl}}/api/andon?course=CSA
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. One team's light -> 200 {..., teams: [light]}; 403 NOT_ON_TEAM for someone off the team
+
+GET {{baseUrl}}/api/andon?group={{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. On my way -> 200 the light, acknowledged: true
+# 409 NOTHING_TO_ACKNOWLEDGE for green or no light today; 403 NOT_STAFF for anyone else.
+
+POST {{baseUrl}}/api/andon/{{teamGroupId}}/acknowledge
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 6. The history since a school day -> 200 {serverTime, from, entries} newest first (staff)
+# from is an instant or a date; 400 INVALID_FROM otherwise.
+
+GET {{baseUrl}}/api/andon/history?course=CSA&from=2026-12-01
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 7. Save the team's handoff -> 200 {groupId, team, canEdit, canLink, handoff, fromLastTeam, recorded}
+# recorded is true when the team chat got a [[handoff]] line (none within half an hour of the last save).
+
+PUT {{baseUrl}}/api/capstone/handoff/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "works": "Sign-in, the team board and the calendar sync",
+  "next": "Deploy the calendar to the school server",
+  "gotchas": "The test server sleeps after an hour; wake it from the admin page",
+  "links": ["https://github.com/Open-Coding-Society/spring"]
+}
+
+### 8. Read it -> 200 the same, without recorded
+
+GET {{baseUrl}}/api/capstone/handoff/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 9. Link it to the team taking the project on -> 200, handoff.inheritedBy {groupId, team} (staff)
+# 404 NO_HANDOFF before a save, 404 TEAM_NOT_FOUND, 400 SAME_TEAM. {"toGroupId": null} unlinks.
+
+POST {{baseUrl}}/api/capstone/handoff/{{teamGroupId}}/inherit
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "toGroupId": {{nextTeamGroupId}}
+}
+
+### 10. The next team's view -> 200, fromLastTeam lists the linked handoff
+
+GET {{baseUrl}}/api/capstone/handoff/{{nextTeamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 11. A reflection into the team chat -> 200 {recorded: true}
+# 400 EMPTY_REFLECTION, 400 REFLECTION_TOO_LONG past 2000 characters, 503 CHAT_UNAVAILABLE when the chat can't save.
+
+POST {{baseUrl}}/api/capstone/handoff/{{teamGroupId}}/reflection
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "text": "We shipped sign-in this week. Next time we'd write the tests first."
+}
