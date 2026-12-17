@@ -60,7 +60,8 @@ public class CallRoomNotesService {
     }
 
     /** A saved record: its markdown links its stills as stills/<n>. */
-    public record RecordView(long id, String title, String createdAt, int stills, String markdown) {
+    /** canDelete: whether the reader may delete it (the teacher who saved it, or an admin), so a page offers Delete only then. */
+    public record RecordView(long id, String title, String createdAt, int stills, String markdown, boolean canDelete) {
     }
 
     /** POST /api/calls/{id}/notes/save's answer. */
@@ -202,7 +203,7 @@ public class CallRoomNotesService {
     public RecordView read(Person person, long recordId) {
         CallRoomNotesStore.Record record = readable(person, recordId);
         return new RecordView(record.id(), record.title(), Instant.ofEpochMilli(record.createdAt()).toString(),
-                record.stills(), record.markdown());
+                record.stills(), record.markdown(), mayDelete(person, record));
     }
 
     /** One still of a record, for the same people. */
@@ -216,10 +217,14 @@ public class CallRoomNotesService {
     public void delete(Person person, long recordId) {
         CallRoomNotesStore.Record record = store.find(recordId)
                 .orElseThrow(() -> new CallException(HttpStatus.NOT_FOUND, "NOTES_NOT_FOUND"));
-        if (!record.savedBy().equals(person.getUid()) && !person.hasRole(CallRoles.ADMIN)) {
+        if (!mayDelete(person, record)) {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_ALLOWED");
         }
         store.delete(recordId);
+    }
+
+    private static boolean mayDelete(Person person, CallRoomNotesStore.Record record) {
+        return record.savedBy().equals(person.getUid()) || person.hasRole(CallRoles.ADMIN);
     }
 
     /** Every night at 03:45 school time: records older than calls.notes.retention-days go. */

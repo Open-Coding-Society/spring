@@ -140,6 +140,7 @@ class CallRoomNotesHttpTest {
 
         call.get("/api/calls/room-notes/" + record, call.niko).andExpect(status().isOk())
                 .andExpect(jsonPath("$.stills").value(1))
+                .andExpect(jsonPath("$.canDelete").value(false))
                 .andExpect(jsonPath("$.markdown").value(org.hamcrest.Matchers.containsString("## Arrays")))
                 .andExpect(jsonPath("$.markdown").value(org.hamcrest.Matchers.containsString("(stills/1)")));
         call.get("/api/calls/room-notes/" + record + "/stills/1", call.niko).andExpect(status().isOk())
@@ -194,6 +195,7 @@ class CallRoomNotesHttpTest {
         call.get("/api/calls/room-notes/" + record + "/stills/1", call.stranger).andExpect(status().isForbidden());
         call.get("/api/calls/room-notes/999", call.teacher).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.reason").value("NOTES_NOT_FOUND"));
+        call.get("/api/calls/room-notes/" + record, call.teacher).andExpect(jsonPath("$.canDelete").value(true));
         call.send(delete("/api/calls/room-notes/" + record), call.ada).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.reason").value("NOT_ALLOWED"));
         call.send(delete("/api/calls/room-notes/" + record), call.teacher).andExpect(status().isNoContent());

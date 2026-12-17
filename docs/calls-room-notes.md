@@ -44,7 +44,7 @@ type). Times are epoch milliseconds, so the purge reads the same in any server t
 
 | Route | Who | Answer |
 |---|---|---|
-| `GET /api/calls/room-notes/{recordId}` | the room's members, and staff | `{id, title, createdAt, stills, markdown}`; `markdown` links its stills as `stills/<n>` |
+| `GET /api/calls/room-notes/{recordId}` | the room's members, and staff | `{id, title, createdAt, stills, markdown, canDelete}`; `markdown` links its stills as `stills/<n>`; `canDelete` says whether the reader may delete it |
 | `GET /api/calls/room-notes/{recordId}/stills/{n}` | the same | the image, `Cache-Control: no-store, private` |
 | `DELETE /api/calls/room-notes/{recordId}` | the teacher who saved it, or an admin | 204 |
 
