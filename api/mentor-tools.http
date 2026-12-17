@@ -1,0 +1,193 @@
+### Mentor tools: mentor hours, the help line, advice receipts and match night
+
+This file exercises the mentor tools: the verified mentor hours ledger, the capstone help line, advice
+receipts and match night. See docs/mentor-hours.md, docs/help-line.md, docs/advice-receipts.md and
+docs/match-night.md for what each answers and who may send it.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file. Sign in as a mentor, a team student or a teacher
+to see each side; the routes answer 403 with a reason for the wrong role.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. Set `teamGroupId` to the id of a
+group `data/capstone_groups.json` names (the seed's "OCS Comm and Cap").
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+@event = demo-day
+
+### 1. Sign in
+
+# @name loginMentorTools
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. A mentor's own hours -> 200 {hours, totals: {pendingMinutes, approvedMinutes, monthApprovedMinutes}}
+# 403 NOT_A_MENTOR for anyone else.
+
+GET {{baseUrl}}/api/mentor-hours/mine
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 3. Staff: the hours waiting for a decision -> 200 {hours, status: "pending"}
+
+# @name pendingHours
+GET {{baseUrl}}/api/mentor-hours?status=pending
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. Staff: approve the first one -> 200 the hour, status "approved"
+# minutes default to the measured ones; 400 BAD_MINUTES above them, 409 NOT_PENDING once decided.
+
+POST {{baseUrl}}/api/mentor-hours/{{pendingHours.response.body.hours[0].id}}/approve
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "note": "Thanks for the code review."
+}
+
+### 5. The printable log of a mentor's approved hours -> 200 {mentor, hours, totals}
+# Staff read anyone's; a mentor reads only their own (403 NOT_YOURS).
+
+GET {{baseUrl}}/api/mentor-hours/log?uid={{adminUid}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 6. The help line for a course -> 200 {course, waiting, next, teams: [{ticket, team, waitedMinutes}]}
+
+GET {{baseUrl}}/api/calls/help-line/queue?course=csa
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 7. A student puts their own Help Desk request on their team's line -> 200 {ticket, requestId, groupId, team}
+# Set the request id from POST /api/help-desk/requests. 403 NOT_A_STUDENT, NOT_YOUR_REQUEST or
+# NOT_ON_THE_TEAM; 400 NOT_A_TEAM for a group that isn't a capstone team; 409 ALREADY_LINKED.
+
+POST {{baseUrl}}/api/calls/help-line/requests/REQUEST-ID/team
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "groupId": {{teamGroupId}}
+}
+
+### 8. The team's mentor answers it -> 200 {ticket, team, expiresAt, teacherHere}
+# The mentor still waits in the team call's lobby until a teacher is in.
+
+POST {{baseUrl}}/api/calls/help-line/requests/REQUEST-ID/visit
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 9. A mentor opts in to advice receipts -> 200 {optIn: true}
+
+PUT {{baseUrl}}/api/advice/me/opt-in
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "optIn": true
+}
+
+### 10. Log advice for the team -> 200 the advice {id, text, mentor, receipts: []}
+
+POST {{baseUrl}}/api/advice
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "groupId": {{teamGroupId}},
+  "text": "Split the login form into two steps."
+}
+
+### 11. The team names its public repo -> 200 {groupId, repo}
+
+PUT {{baseUrl}}/api/advice/repo
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "groupId": {{teamGroupId}},
+  "repo": "Open-Coding-Society/pages"
+}
+
+### 12. Link commits that cite "advice #<id>" -> 200 {cached, linked}
+# 503 GITHUB_LIMIT with Retry-After once the server's hourly budget is spent.
+
+POST {{baseUrl}}/api/advice/refresh
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "groupId": {{teamGroupId}}
+}
+
+### 13. The team's advice and receipts -> 200 {repo, advice: [{text, receipts}]}
+
+GET {{baseUrl}}/api/advice?groupId={{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 14. Match night: who can be ranked -> 200 {teams, mentors, maxRanked}
+
+GET {{baseUrl}}/api/matching/{{event}}/candidates
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 15. A mentor ranks teams -> 200 {side: "mentor", ranking}
+
+PUT {{baseUrl}}/api/matching/{{event}}/sheet
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "ranking": ["/capstone/communication-system/", "/capstone/jarvis/"]
+}
+
+### 16. Staff: the stable proposal -> 200 {pairs, unmatched, confirmed, capacity}
+
+GET {{baseUrl}}/api/matching/{{event}}/proposal
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 17. Staff: confirm a pair through the mentor approval -> 200 {confirmed: [{status, group}]}
+
+POST {{baseUrl}}/api/matching/{{event}}/confirm
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "pairs": [{ "project": "/capstone/communication-system/", "mentorUid": "MENTOR-UID" }]
+}
