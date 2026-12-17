@@ -48,5 +48,8 @@ type). Times are epoch milliseconds, so the purge reads the same in any server t
 | `GET /api/calls/room-notes/{recordId}/stills/{n}` | the same | the image, `Cache-Control: no-store, private` |
 | `DELETE /api/calls/room-notes/{recordId}` | the teacher who saved it, or an admin | 204 |
 
-A heading is escaped in `notes.md`, so it can't add markdown or HTML of its own. The Pages call page posts
-`[[notes|<recordId>]]` to the call's chat, and records-in-chat renders it.
+A heading is escaped in `notes.md`, so it can't add markdown or HTML of its own. When a record is saved,
+Spring writes `[[notes|<recordId>]] <title>` into the call's chat as the teacher who saved it
+(`CallRoomNotesChatLine`): the group's or DM's chat, or a course's class group's, the same chats its call
+records go to. The title's brackets and line breaks become spaces, so it can't add a marker of its own.
+A chat that can't be written loses only the line; the record is kept and opens from the room notes page.

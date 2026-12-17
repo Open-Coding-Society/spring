@@ -43,6 +43,8 @@ class CallRoomNotesHttpTest {
     private CallRoomNotesSettings settings;
     private CallRoomNotesService notes;
     private CallRoomNotesSection section;
+    private final java.util.List<String> chatLines = new java.util.ArrayList<>();
+    private boolean chatDown;
 
     private void setUp() {
         call = InCallTestCall.galene();
@@ -51,8 +53,14 @@ class CallRoomNotesHttpTest {
         new CallRoomNotesTableInitializer(jdbc, call.store.properties).initialize();
         settings = new CallRoomNotesSettings();
         settings.setEnabled(true);
+        CallRoomNotesChat chat = (room, author, recordId, title) -> {
+            if (chatDown) {
+                throw new IllegalStateException("the chat is down");
+            }
+            chatLines.add(room.getId() + " " + author.getUid() + " " + CallRoomNotesChat.line(recordId, title));
+        };
         notes = new CallRoomNotesService(call.seats, call.store.directory, call.store.rooms, call.store.service,
-                new CallRoomNotesStore(jdbc), settings, call.store.scheduler.clock);
+                new CallRoomNotesStore(jdbc), settings, chat, call.store.scheduler.clock);
         section = new CallRoomNotesSection(notes);
         call.store.with(section);
         call.serve(new CallRoomNotesApiRestController(call.calls(), notes));
@@ -101,6 +109,21 @@ class CallRoomNotesHttpTest {
                 section.stateFor(call.room).orElseThrow());
         act(call.teacher, "stop").andExpect(status().isOk()).andExpect(jsonPath("$.running").value(false));
         assertTrue(section.stateFor(call.room).isEmpty());
+    }
+
+    @Test
+    void aSavedRecordPutsItsLineInTheCallsChatAndAChatThatIsDownLosesNothing() throws Exception {
+        setUp();
+        long recordId = savedRecord();
+        String title = call.room.getTitle() == null ? "Call notes" : call.room.getTitle();
+        assertEquals(java.util.List.of(call.room.getId() + " " + call.teacher.getUid() + " [[notes|" + recordId + "]] " + title),
+                chatLines);
+        assertEquals("[[notes|9]] Call notes", CallRoomNotesChat.line(9, "Call [[notes|1]]\nnotes"),
+                "a title can't add a marker or a line of its own");
+
+        chatDown = true;
+        long second = savedRecord();
+        assertTrue(second > recordId, "the record is kept even when its chat line can't be written");
     }
 
     @Test

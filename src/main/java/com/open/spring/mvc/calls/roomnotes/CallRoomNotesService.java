@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -65,6 +67,8 @@ public class CallRoomNotesService {
     public record Saved(long recordId) {
     }
 
+    private static final Logger logger = LoggerFactory.getLogger(CallRoomNotesService.class);
+
     static final int HEADING_LENGTH = 120;
     static final int STILL_BYTES = 600_000;
     private static final Pattern DATA_URL = Pattern.compile("^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$");
@@ -78,23 +82,26 @@ public class CallRoomNotesService {
     private final CallRoomService roomService;
     private final CallRoomNotesStore store;
     private final CallRoomNotesSettings settings;
+    private final CallRoomNotesChat chat;
     private final Clock clock;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
     @Autowired
     public CallRoomNotesService(CallSeats seats, CallDirectory directory, CallRoomJpaRepository rooms,
-            CallRoomService roomService, CallRoomNotesStore store, CallRoomNotesSettings settings) {
-        this(seats, directory, rooms, roomService, store, settings, Clock.systemUTC());
+            CallRoomService roomService, CallRoomNotesStore store, CallRoomNotesSettings settings, CallRoomNotesChat chat) {
+        this(seats, directory, rooms, roomService, store, settings, chat, Clock.systemUTC());
     }
 
     public CallRoomNotesService(CallSeats seats, CallDirectory directory, CallRoomJpaRepository rooms,
-            CallRoomService roomService, CallRoomNotesStore store, CallRoomNotesSettings settings, Clock clock) {
+            CallRoomService roomService, CallRoomNotesStore store, CallRoomNotesSettings settings, CallRoomNotesChat chat,
+            Clock clock) {
         this.seats = seats;
         this.directory = directory;
         this.rooms = rooms;
         this.roomService = roomService;
         this.store = store;
         this.settings = settings;
+        this.chat = chat;
         this.clock = clock;
     }
 
@@ -178,10 +185,16 @@ public class CallRoomNotesService {
             }
         }
         String title = seat.room().getTitle() == null ? "Call notes" : seat.room().getTitle();
-        long recordId = store.save(seat.room().getId(), title.length() > 120 ? title.substring(0, 120) : title,
-                person.getUid(), clock.millis(), markdown(title, headings, stills), stills);
+        String kept = title.length() > 120 ? title.substring(0, 120) : title;
+        long recordId = store.save(seat.room().getId(), kept, person.getUid(), clock.millis(),
+                markdown(title, headings, stills), stills);
         sessions.remove(seat.roomName(), session);
         directory.publish(seat.roomName());
+        try {
+            chat.saved(seat.room(), person, recordId, kept);
+        } catch (RuntimeException e) {
+            logger.warn("Notes record {} was saved, but its line couldn't be written into the call's chat", recordId, e);
+        }
         return new Saved(recordId);
     }
 
