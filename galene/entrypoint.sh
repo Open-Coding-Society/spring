@@ -28,5 +28,18 @@ cat > "$dir/groups/ocs.json" <<EOF
 {"auto-subgroups": true, "autokick": true, "authKeys": [{"kty": "oct", "alg": "HS256", "k": "$GALENE_KEY"}]}
 EOF
 
+# Broadcasts from an encoder (OBS, ffmpeg) arrive over WHIP, which sends H.264, so they need a group of
+# their own that accepts it: ocs/<GALENE_INGEST_GROUP>, the same name as Spring's
+# calls.broadcasts.ingest-group. Left unset (the default), there is no such group and the Encoder source
+# stays off (docs/calls-broadcasts.md).
+if [ -n "${GALENE_INGEST_GROUP:-}" ]; then
+    case "$GALENE_INGEST_GROUP" in *[!a-z0-9-]*) fail "GALENE_INGEST_GROUP must be lowercase letters, digits and dashes" ;; esac
+    [ "${#GALENE_INGEST_GROUP}" -le 40 ] || fail "GALENE_INGEST_GROUP is longer than 40 characters"
+    mkdir -p "$dir/groups/ocs"
+    cat > "$dir/groups/ocs/$GALENE_INGEST_GROUP.json" <<EOF
+{"auto-subgroups": true, "autokick": true, "codecs": ["vp8", "h264", "opus"], "authKeys": [{"kty": "oct", "alg": "HS256", "k": "$GALENE_KEY"}]}
+EOF
+fi
+
 cd "$dir"
 exec ./galene -insecure -http 127.0.0.1:8443 -turn "$GALENE_TURN" -udp-range 40000-49999

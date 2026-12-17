@@ -12,6 +12,9 @@ services:
       GALENE_URL: ${GALENE_URL:-}
       GALENE_TURN: ${GALENE_TURN:-}
       GALENE_ALLOW_ORIGIN: ${GALENE_ALLOW_ORIGIN:-}
+      # Set only to turn on encoder broadcasts (docs/calls-broadcasts.md), to the same name as Spring's
+      # calls.broadcasts.ingest-group. Unset, Galene has no ingest group.
+      GALENE_INGEST_GROUP: ${GALENE_INGEST_GROUP:-}
     ulimits:
       nofile: 65536
     restart: unless-stopped
