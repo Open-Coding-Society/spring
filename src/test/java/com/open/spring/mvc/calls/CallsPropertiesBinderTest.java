@@ -29,6 +29,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.open.spring.mvc.calls.agenda.CallAgendaProperties;
 
 /**
  * Every calls.* key application.properties documents binds to a field of CallsProperties or
@@ -49,7 +50,9 @@ class CallsPropertiesBinderTest {
         }
         Map<String, String> keys = new LinkedHashMap<>();
         for (String key : file.stringPropertyNames()) {
-            if (!key.startsWith(prefix) || key.startsWith("calls.policy.") != policy) {
+            // calls.agenda.* binds to CallAgendaProperties, so the calls.* set leaves it out.
+            boolean agendaElsewhere = key.startsWith("calls.agenda.") && !prefix.startsWith("calls.agenda.");
+            if (!key.startsWith(prefix) || key.startsWith("calls.policy.") != policy || agendaElsewhere) {
                 continue;
             }
             String value = file.getProperty(key).trim();
@@ -79,6 +82,8 @@ class CallsPropertiesBinderTest {
 
         bindStrictly(calls, "calls", new CallsProperties());
         bindStrictly(policy, "calls.policy", new CallPolicySettings());
+        assertThat(documented("calls.agenda.", false)).containsKeys("calls.agenda.max-sections", "calls.agenda.max-minutes");
+        bindStrictly(documented("calls.agenda.", false), "calls.agenda", new CallAgendaProperties());
     }
 
     @Test
@@ -95,6 +100,8 @@ class CallsPropertiesBinderTest {
 
         assertEquals(json(new CallsProperties()), json(bound));
         assertEquals(json(new CallPolicySettings()), json(policy));
+        assertEquals(json(new CallAgendaProperties()),
+                json(bindStrictly(documented("calls.agenda.", false), "calls.agenda", new CallAgendaProperties())));
     }
 
     @Test

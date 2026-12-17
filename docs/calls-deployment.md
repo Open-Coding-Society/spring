@@ -210,6 +210,8 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
 | `calls.relay.code-per-second` | `1` | The same for the code channel. |
 | `calls.relay.hand-per-second` | `2` | The same for raised hands. |
+| `calls.agenda.max-sections` | `8` | The most sections a mentor hour's agenda may have (1-20); more is 400 `BAD_AGENDA` ([calls-mentor-hour.md](calls-mentor-hour.md)). |
+| `calls.agenda.max-minutes` | `30` | The most minutes one agenda section may run (1-120). |
 | `calls.stage.slot-seconds` | `300` | A stage slot's length when the lineup gives no minutes (60-3600) ([calls-stage.md](calls-stage.md)). |
 | `calls.stage.max-lineup` | `40` | The longest run of show (1-100); a longer lineup is 400 `LINEUP_TOO_LONG`. |
 | `calls.stage.feedback-audience` | `SIGNED_IN` | Who the feedback QR after a slot is for. `SIGNED_IN`: it opens the presenter's page, where signed-in students comment. `GUESTS`: it opens `/review` on that page for anyone, which needs a teacher to open the Guest Window. Mort hasn't decided; the default is the safer one. |
