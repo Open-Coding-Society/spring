@@ -1,0 +1,107 @@
+### Calls Stage API Tests
+
+This file runs a call's run of show: read the stage, save a lineup, start it, move through it, blank the
+room TV and clear it. See docs/calls-stage.md for what each answers.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`
+and `X-Origin: client`. Set `groupId` to a group that exists on your server.
+
+@pageOrigin = http://localhost:4500
+@groupId = 1
+
+### 1. Sign in
+
+# @name loginStage
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the group's room -> 200 with the room
+
+# @name openStageCall
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{groupId}}"
+}
+
+### 3. Read the stage -> 200 {canRun: true, stage: null}
+
+GET {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. Save a lineup -> 200 with ids; Team Comet's feedback goes to its page
+
+PUT {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/lineup
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+[
+  {"label": "Team Comet", "identity": null, "minutes": 1, "topic": "/capstone/comet/"},
+  {"label": "Team Nova", "identity": null, "minutes": 2, "topic": null}
+]
+
+### 5. Start -> 200, current 0, endsAt a minute after startedAt
+
+POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/start
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 6. Next -> 200, current 1, feedback for Team Comet, Team Nova starts 30 s later
+
+POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/next
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 7. Blank the room TV -> 200, blank true (send again to show the stage again)
+
+POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/blank
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 8. An action that doesn't exist -> 404 UNKNOWN_ACTION
+
+POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/jump
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 9. Too many slots -> 400 LINEUP_TOO_LONG past calls.stage.max-lineup (40 by default); this one is fine
+
+PUT {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/lineup
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+[
+  {"label": "Team Vega", "minutes": 3}
+]
+
+### 10. Clear -> 200 {canRun: true, stage: null}
+
+POST {{baseUrl}}/api/calls/{{openStageCall.response.body.id}}/stage/clear
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
