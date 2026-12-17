@@ -6,12 +6,14 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.open.spring.mvc.calls.CallException;
 import com.open.spring.mvc.calls.CallPolicySettings;
 import com.open.spring.mvc.calls.CallRoomEntity;
 import com.open.spring.mvc.calls.CallsProperties;
 import com.open.spring.mvc.calls.kit.CallRelayChannel;
 import com.open.spring.mvc.calls.kit.CallRelayPost;
+import com.open.spring.mvc.calls.security.CallRoles;
 import com.open.spring.mvc.person.Person;
 
 /**
@@ -63,12 +65,28 @@ public class CallPointerChannel implements CallRelayChannel {
         return true;
     }
 
+    /**
+     * The copy as sent, with the sender's role put in by Spring ("teacher", "mentor" or "student"): the
+     * TV labels a pointer or a stroke with it, and a page can't claim another.
+     */
     @Override
     public Optional<JsonNode> onPost(CallRelayPost post) {
         if (post.payload().path("clear").asBoolean(false) && !isModerator(post.sender())) {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_ALLOWED");
         }
-        return Optional.of(post.payload());
+        if (!post.payload().isObject()) {
+            throw new CallException(HttpStatus.BAD_REQUEST, "invalid_body");
+        }
+        ObjectNode copy = ((ObjectNode) post.payload()).deepCopy();
+        copy.put("role", roleOf(post.sender()));
+        return Optional.of(copy);
+    }
+
+    private static String roleOf(Person person) {
+        if (CallRoles.isStaff(person)) {
+            return "teacher";
+        }
+        return CallRoles.isMentor(person) ? "mentor" : "student";
     }
 
     private boolean isModerator(Person person) {

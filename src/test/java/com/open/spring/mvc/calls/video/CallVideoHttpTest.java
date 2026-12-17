@@ -44,13 +44,14 @@ class CallVideoHttpTest {
     private InCallTestCall call;
     private CallVideoSettings settings;
     private CallVideoService video;
+    private final java.util.Set<String> onStage = new java.util.HashSet<>();
 
     private void setUp(InCallTestCall testCall) {
         call = testCall;
         settings = new CallVideoSettings();
         settings.setEnabled(true);
         video = new CallVideoService(call.seats, call.store.transport(), call.store.limits, settings,
-                call.store.scheduler.clock);
+                (room, identity) -> onStage.contains(identity), call.store.scheduler.clock);
         call.serve(new CallVideoApiRestController(call.calls(), video));
     }
 
@@ -114,12 +115,14 @@ class CallVideoHttpTest {
     }
 
     @Test
-    void aStudentStartsOneOnlyWhenTheSchoolAllowsIt() throws Exception {
+    void aStudentStartsOneOnlyOnStageAndWhenTheSchoolAllowsIt() throws Exception {
         setUp(InCallTestCall.galene());
         call.joins(call.ada);
 
         start(call.ada, VIDEO).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("NOT_ALLOWED"));
         settings.setStudents(true);
+        start(call.ada, VIDEO).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("NOT_ON_STAGE"));
+        onStage.add(InCallTestCall.identity(call.ada));
         start(call.ada, VIDEO).andExpect(status().isOk()).andExpect(jsonPath("$.startedBy").value("student"));
     }
 
@@ -130,6 +133,7 @@ class CallVideoHttpTest {
         call.joins(call.teacher);
         call.joins(call.ada);
         call.joins(call.niko);
+        onStage.add(InCallTestCall.identity(call.ada));
         start(call.ada, VIDEO).andExpect(status().isOk());
 
         remote(call.niko, "{\"playing\":true,\"position\":91,\"volume\":80}").andExpect(status().isForbidden())
@@ -139,7 +143,15 @@ class CallVideoHttpTest {
                 .andExpect(jsonPath("$.playing").value(true)).andExpect(jsonPath("$.position").value(91.5))
                 .andExpect(jsonPath("$.volume").value(80))
                 .andExpect(jsonPath("$.stampedAt").value(call.store.scheduler.clock.instant().toString()));
-        remote(call.teacher, "{\"playing\":false,\"position\":100,\"volume\":100}").andExpect(status().isOk());
+        remote(call.teacher, "{\"playing\":false,\"position\":100,\"volume\":100}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.captions").value(false));
+        call.store.scheduler.advance(Duration.ofSeconds(3));
+        remote(call.teacher, "{\"playing\":false,\"position\":100,\"volume\":100,\"captions\":true}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.captions").value(true));
+        call.store.scheduler.advance(Duration.ofSeconds(3));
+        remote(call.teacher, "{\"playing\":true,\"position\":100,\"volume\":100}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.captions").value(true));
+        call.store.scheduler.advance(Duration.ofSeconds(3));
         remote(call.ada, "{\"playing\":true,\"position\":-1,\"volume\":80}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.reason").value("invalid_body"));
         remote(call.ada, "{\"playing\":true,\"position\":1,\"volume\":101}").andExpect(status().isBadRequest())
@@ -208,6 +220,7 @@ class CallVideoHttpTest {
         assertEquals("video", section.name());
         assertEquals("dQw4w9WgXcQ", fed.get("videoId"));
         assertEquals("teacher", fed.get("startedBy"));
+        assertEquals(false, fed.get("captions"));
         assertFalse(fed.containsKey("sender"), "the TV gets no one's identity");
     }
 

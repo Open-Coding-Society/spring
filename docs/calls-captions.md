@@ -17,18 +17,28 @@ speech-to-text bot (galene-stt) is a held download; the test setup uses a script
 
 GET `/api/calls/settings` carries `captions.enabled`; the key never leaves Spring.
 
-## Turning captions on: `POST /api/calls/{id}/captions {on, language}`
+## Turning captions on: `POST /api/calls/{id}/captions {on, language, tv}`
 
-A moderator who is in the call. The room envelope's `captions` key becomes `{on: true, language}` so every
-page shows the banner and the lobby says "Captions are on" before Join; turning them off removes the key,
-forgets the bot's identity and kicks the bot from the call.
+A moderator who is in the call. The room envelope's `captions` key becomes `{on: true, language, tv}` so
+every page shows the banner; turning them off removes the key, forgets the bot's identity and kicks the bot
+from the call. `GET /api/calls/{id}/captions` answers `{on, language, tv}` to anyone who may join (403
+`NOT_A_MEMBER` otherwise), so the lobby says "Captions are on" before Join.
 
 | Answer | When |
 |---|---|
-| 200 `{on, language}` | done |
+| 200 `{on, language, tv}` | done |
 | 403 `NOT_A_MODERATOR`, 403 `NOT_IN_CALL` | not a moderator, or not connected to the call |
 | 409 `CAPTIONS_NEED_GALENE` | the call runs on the mesh: there is no server to carry captions, so the page hides the control |
 | 400 `LANGUAGE_NOT_OFFERED`, 400 `invalid_body` | a language not in `calls.captions.languages`, or no `on` |
+
+## Captions on the room TV
+
+With `tv: true` ("Show captions on the TV"), the envelope's key also names `tvSender`, the identity of the
+moderator who ticked it, and the paired TV's feed gets `sections.captions` = `{on: true, language}`. That
+moderator's page forwards each line it hears from Galène to relay channel `captions` (`CallCaptionsChannel`:
+`{text}`, at most 300 characters, four a second, only from that page, drawn on the TV), so the TV shows the
+lines while it watches the room's screen group. Spring passes each line on and keeps nothing; the other pages
+ignore the channel, since they hear the lines from Galène themselves.
 
 ## The caption bot's key routes
 

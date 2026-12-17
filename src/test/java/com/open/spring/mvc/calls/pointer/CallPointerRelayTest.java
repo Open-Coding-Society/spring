@@ -63,6 +63,16 @@ class CallPointerRelayTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void theTvCopyCarriesTheSendersRoleWhateverThePageSays() throws Exception {
+        setUp();
+        relay(call.ada, "pointer", "{\"x\":0.5,\"y\":0.25,\"role\":\"teacher\"}").andExpect(status().isNoContent());
+        org.mockito.ArgumentCaptor<java.util.Map<String, Object>> message = org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(call.store.galene, atLeastOnce()).relay(eq(call.roomName()), message.capture(), isNull(), eq(true));
+        assertEquals("student", ((com.fasterxml.jackson.databind.JsonNode) message.getValue().get("data")).get("role").asText());
+    }
+
+    @Test
     void aTvCopyLargerThanItsCapIsRefused() throws Exception {
         setUp();
         relay(call.ada, "ink", "{\"s\":\"a1\",\"p\":\"" + "x".repeat(600) + "\"}").andExpect(status().isPayloadTooLarge())

@@ -39,6 +39,7 @@ class CallCaptionsHttpTest {
     private CallCaptionsService captions;
     private CallCaptionsSection section;
     private CallCaptionsKeyRoute keyRoute;
+    private CallCaptionsFeedSection feed;
 
     private void setUp(InCallTestCall testCall) {
         call = testCall;
@@ -49,8 +50,12 @@ class CallCaptionsHttpTest {
                 call.store.transport(), call.store.rooms, call.store.properties, settings);
         section = new CallCaptionsSection(captions);
         call.store.with(section);
+        call.store.with(new CallCaptionsChannel(captions, call.store.tokens));
+        feed = new CallCaptionsFeedSection(captions);
         keyRoute = new CallCaptionsKeyRoute(settings);
-        call.serve(new CallCaptionsApiRestController(call.calls(), captions, keyRoute));
+        var calls = call.calls();
+        call.serve(new CallCaptionsApiRestController(calls, captions, keyRoute),
+                new com.open.spring.mvc.calls.relay.CallRelayRestController(calls, call.store.relay));
     }
 
     private ResultActions turn(boolean on, String language) throws Exception {
@@ -70,14 +75,62 @@ class CallCaptionsHttpTest {
 
         turn(true, "en").andExpect(status().isOk()).andExpect(jsonPath("$.on").value(true))
                 .andExpect(jsonPath("$.language").value("en"));
-        assertEquals(Map.of("on", true, "language", "en"), section.stateFor(call.room).orElseThrow());
+        assertEquals(Map.of("on", true, "language", "en", "tv", false), section.stateFor(call.room).orElseThrow());
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<Map<String, Object>> envelope = org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(call.store.galene, org.mockito.Mockito.atLeastOnce()).publish(eq(call.roomName()), envelope.capture());
-        assertEquals(Map.of("on", true, "language", "en"), envelope.getValue().get("captions"));
+        assertEquals(Map.of("on", true, "language", "en", "tv", false), envelope.getValue().get("captions"));
 
         turn(false, null).andExpect(status().isOk()).andExpect(jsonPath("$.on").value(false));
         assertTrue(section.stateFor(call.room).isEmpty());
+    }
+
+    @Test
+    void theLobbyReadsWhetherCaptionsAreOnBeforeJoin() throws Exception {
+        setUp(InCallTestCall.galene());
+        call.joins(call.teacher);
+        call.get("/api/calls/" + call.id() + "/captions", call.ada).andExpect(status().isOk())
+                .andExpect(jsonPath("$.on").value(false));
+        turn(true, "en").andExpect(status().isOk());
+        call.get("/api/calls/" + call.id() + "/captions", call.ada).andExpect(status().isOk())
+                .andExpect(jsonPath("$.on").value(true)).andExpect(jsonPath("$.language").value("en"));
+        call.get("/api/calls/" + call.id() + "/captions", call.stranger).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.reason").value("NOT_A_MEMBER"));
+        settings.setEnabled(false);
+        call.get("/api/calls/" + call.id() + "/captions", call.ada).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.reason").value("CAPTIONS_OFF"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void captionsGoToTheTvOnlyWhenAModeratorTicksItAndOnlyFromTheirPage() throws Exception {
+        setUp(InCallTestCall.galene());
+        call.joins(call.teacher);
+        call.joins(call.ada);
+        String relay = "/api/calls/relay";
+        String line = "{\"callId\":" + call.id() + ",\"channel\":\"captions\",\"payload\":{\"text\":\"so the loop stops\"}}";
+
+        turn(true, "en").andExpect(status().isOk());
+        assertTrue(feed.feedFor(call.room, call.store.scheduler.clock.instant(), true).isEmpty(), "not on the TV until ticked");
+        call.send(post(relay).content(line), call.teacher).andExpect(status().isForbidden());
+
+        call.send(post("/api/calls/" + call.id() + "/captions").content("{\"on\":true,\"language\":\"en\",\"tv\":true}"),
+                call.teacher).andExpect(status().isOk()).andExpect(jsonPath("$.tv").value(true));
+        Map<String, Object> state = (Map<String, Object>) section.stateFor(call.room).orElseThrow();
+        assertEquals(true, state.get("tv"));
+        assertEquals(InCallTestCall.identity(call.teacher), state.get("tvSender"));
+        assertEquals(Map.of("on", true, "language", "en"), feed.feedFor(call.room, call.store.scheduler.clock.instant(), false).orElseThrow());
+        assertEquals("captions", feed.name());
+
+        call.send(post(relay).content(line), call.ada).andExpect(status().isForbidden());
+        call.send(post(relay).content(line), call.teacher).andExpect(status().isNoContent());
+        org.mockito.ArgumentCaptor<Map<String, Object>> message = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(call.store.galene).relay(eq(call.roomName()), message.capture(), org.mockito.ArgumentMatchers.isNull(), eq(true));
+        assertEquals("so the loop stops", ((JsonNode) message.getValue().get("data")).get("text").asText());
+        call.store.scheduler.advance(java.time.Duration.ofSeconds(1));
+        call.send(post(relay).content("{\"callId\":" + call.id() + ",\"channel\":\"captions\",\"payload\":{\"text\":\""
+                + "x".repeat(301) + "\"}}"), call.teacher).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("invalid_body"));
     }
 
     @Test

@@ -35,13 +35,16 @@ public class CallVideoService {
     public record LinkRequest(String link) {
     }
 
-    /** POST /api/calls/{id}/video/state: the remote's play or pause, where it is, and the TV's volume (0 to 100). */
-    public record StateRequest(Boolean playing, Double position, Integer volume) {
+    /**
+     * POST /api/calls/{id}/video/state: the remote's play or pause, where it is, the TV's volume (0 to 100)
+     * and, optionally, YouTube's captions on the TV (left out: unchanged).
+     */
+    public record StateRequest(Boolean playing, Double position, Integer volume, Boolean captions) {
     }
 
     /** What the call pages and the TV read. startedBy is a role ("teacher", "mentor" or "student"), never a name. */
-    public record View(String videoId, int start, boolean playing, double position, int volume, String stampedAt,
-            String startedBy, String sender) {
+    public record View(String videoId, int start, boolean playing, double position, int volume, boolean captions,
+            String stampedAt, String startedBy, String sender) {
     }
 
     /** The channel the call pages hear video changes on (CallRelay.on('video')). */
@@ -52,29 +55,32 @@ public class CallVideoService {
     private final CallMedia media;
     private final CallRateLimits limits;
     private final CallVideoSettings settings;
+    private final CallVideoPresenters presenters;
     private final Clock clock;
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, View> playing = new ConcurrentHashMap<>();
 
     @Autowired
     public CallVideoService(CallSeats seats, CallMedia media, CallRateLimits limits, CallVideoSettings settings,
-            CallVideoRate rate) {
-        this(seats, media, limits, settings, Clock.systemUTC());
+            CallVideoRate rate, CallVideoPresenters presenters) {
+        this(seats, media, limits, settings, presenters, Clock.systemUTC());
         settings.setPerSecond(rate.getVideoPerSecond());
     }
 
     public CallVideoService(CallSeats seats, CallMedia media, CallRateLimits limits, CallVideoSettings settings,
-            Clock clock) {
+            CallVideoPresenters presenters, Clock clock) {
         this.seats = seats;
         this.media = media;
         this.limits = limits;
         this.settings = settings;
+        this.presenters = presenters;
         this.clock = clock;
     }
 
     /**
      * Starts a video, paused at its start, for everyone in the call. Moderators may; others only with
-     * calls.video.students. 400 VIDEO_LINK_NOT_ALLOWED for any other link, 403 NOT_IN_CALL or NOT_ALLOWED.
+     * calls.video.students, and only while they are on stage. 400 VIDEO_LINK_NOT_ALLOWED for any other
+     * link, 403 NOT_IN_CALL, NOT_ALLOWED or NOT_ON_STAGE.
      */
     public View start(Person person, long callId, LinkRequest body) {
         requireOn();
@@ -82,10 +88,13 @@ public class CallVideoService {
         if (!seat.moderator() && !settings.isStudents()) {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_ALLOWED");
         }
+        if (!seat.moderator() && !presenters.isOnStage(seat.roomName(), seat.identity())) {
+            throw new CallException(HttpStatus.FORBIDDEN, "NOT_ON_STAGE");
+        }
         CallVideoLinks.Video video = CallVideoLinks.parse(body == null ? null : body.link())
                 .orElseThrow(() -> new CallException(HttpStatus.BAD_REQUEST, "VIDEO_LINK_NOT_ALLOWED"));
         take("video-start|", seat);
-        View view = new View(video.id(), video.start(), false, video.start(), 100, clock.instant().toString(),
+        View view = new View(video.id(), video.start(), false, video.start(), 100, false, clock.instant().toString(),
                 seat.role(), seat.identity());
         playing.put(seat.roomName(), view);
         deliver(seat, view);
@@ -113,8 +122,9 @@ public class CallVideoService {
             throw new CallException(HttpStatus.BAD_REQUEST, "invalid_body");
         }
         take("video|", seat);
+        boolean captions = body.captions() == null ? current.captions() : body.captions();
         View view = new View(current.videoId(), current.start(), body.playing(), body.position(), body.volume(),
-                clock.instant().toString(), current.startedBy(), current.sender());
+                captions, clock.instant().toString(), current.startedBy(), current.sender());
         playing.put(seat.roomName(), view);
         deliver(seat, view);
         return view;
@@ -152,6 +162,7 @@ public class CallVideoService {
         fed.put("playing", view.playing());
         fed.put("position", view.position());
         fed.put("volume", view.volume());
+        fed.put("captions", view.captions());
         fed.put("stampedAt", view.stampedAt());
         fed.put("startedBy", view.startedBy());
         return Optional.of(fed);

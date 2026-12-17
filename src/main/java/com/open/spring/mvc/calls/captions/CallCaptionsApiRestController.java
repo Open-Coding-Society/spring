@@ -40,7 +40,13 @@ public class CallCaptionsApiRestController {
         this.key = key;
     }
 
-    /** POST /api/calls/{id}/captions {on, language}: 200 {on, language}; moderators in the call. */
+    /** GET /api/calls/{id}/captions: {on, language, tv} for anyone who may join, so the lobby can say so before Join. */
+    @GetMapping("/api/calls/{id:\\d+}/captions")
+    public CallCaptionsService.View read(@PathVariable long id, Authentication authentication, HttpServletRequest request) {
+        return captions.read(calls.signedIn(authentication, request), id);
+    }
+
+    /** POST /api/calls/{id}/captions {on, language, tv}: 200 {on, language, tv}; moderators in the call. */
     @PostMapping("/api/calls/{id:\\d+}/captions")
     public CallCaptionsService.View turn(@PathVariable long id, @RequestBody(required = false) CallCaptionsService.Request body,
             Authentication authentication, HttpServletRequest request) {

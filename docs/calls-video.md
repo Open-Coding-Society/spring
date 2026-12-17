@@ -15,8 +15,8 @@ ends.
 
 | Route | Who | Answer |
 |---|---|---|
-| `PUT /api/calls/{id}/video {link}` | a moderator in the call (or the presenter with `calls.video.students`) | the video `{videoId, start, playing, position, volume, stampedAt, startedBy}` |
-| `POST /api/calls/{id}/video/state {playing, position, volume}` | the sender or a moderator | the new state, stamped with server time and sent on relay channel `video` |
+| `PUT /api/calls/{id}/video {link}` | a moderator in the call (or, with `calls.video.students`, the presenter on stage now; anyone else 403 `NOT_ON_STAGE`) | the video `{videoId, start, playing, position, volume, captions, stampedAt, startedBy}` |
+| `POST /api/calls/{id}/video/state {playing, position, volume, captions?}` | the sender or a moderator | the new state, stamped with server time and sent on relay channel `video`; `captions` turns YouTube's captions on the TV on or off (left out: unchanged) |
 | `GET /api/calls/{id}/video` | anyone who may join | the state, or 204 |
 | `DELETE /api/calls/{id}/video` | the sender or a moderator | 204; `{stopped: true}` on channel `video` |
 
@@ -34,7 +34,8 @@ A pointer's positions and a drawing's points ride the call's own channel (Galèn
 channels) at up to `calls.pointer.per-second` (20). The room TV gets a copy through relay channels `pointer`
 and `ink` (`CallPointerChannel`, 512 bytes a message, at most `calls.relay.pointer-per-second` = 4 a second),
 drawn on the TV. Only a moderator may send a Clear (`{clear: true}`, 403 `NOT_ALLOWED` otherwise); anyone may
-undo their own stroke.
+undo their own stroke. Spring writes the sender's `role` ("teacher", "mentor" or "student") into every copy it
+delivers, so the TV labels a pointer or a stroke with a role a page can't claim for itself.
 
 | Route | Who | Answer |
 |---|---|---|
