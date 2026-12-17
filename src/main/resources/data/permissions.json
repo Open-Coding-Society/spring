@@ -71,6 +71,7 @@
     "/api/calls/displays/{}/room-device": { "GET": "member", "PUT": "member" },
     "/api/calls/{}/lap/close": { "POST": "member" },
     "/api/calls/{}/lap/open": { "POST": "member" },
+    "/api/calls/{}/stage": { "GET": "member", "POST": "member", "PUT": "member" },
     "/api/calls/{}/watch": { "POST": "member" },
     "/api/certificates/create": { "POST": "staff" },
     "/api/certificates/update/{}": { "PUT": "staff" },

@@ -202,6 +202,9 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.relay.pointer-per-second` | `4` | Posts one person may make to the relay's pointer channel each second. |
 | `calls.relay.code-per-second` | `1` | The same for the code channel. |
 | `calls.relay.hand-per-second` | `2` | The same for raised hands. |
+| `calls.stage.slot-seconds` | `300` | A stage slot's length when the lineup gives no minutes (60-3600) ([calls-stage.md](calls-stage.md)). |
+| `calls.stage.max-lineup` | `40` | The longest run of show (1-100); a longer lineup is 400 `LINEUP_TOO_LONG`. |
+| `calls.stage.feedback-audience` | `SIGNED_IN` | Who the feedback QR after a slot is for. `SIGNED_IN`: it opens the presenter's page, where signed-in students comment. `GUESTS`: it opens `/review` on that page for anyone, which needs a teacher to open the Guest Window. Mort hasn't decided; the default is the safer one. |
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
 | `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
