@@ -1,0 +1,84 @@
+### An event's room: its windows
+
+This file saves an event's times on its room, reads them back and deletes them. See docs/calls-events.md
+for what each answers and who may send it, and for calls.events.enforce-windows.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. Set `teamGroupId` to a group's id
+(the seed's "OCS Comm and Cap"), and the times to an event that hasn't ended.
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+
+### 1. Sign in
+
+# @name loginEvents
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the group's room -> 200 with its id
+
+# @name openRoom
+POST {{baseUrl}}/api/calls
+Content-Type: application/json
+Origin: {{pageOrigin}}
+X-Origin: client
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{teamGroupId}}"
+}
+
+### 3. Save the event's times on it -> 200 with opensAt, ten minutes before the start
+
+# @name saveWindow
+PUT {{baseUrl}}/api/calls/{{openRoom.response.body.id}}/windows
+Content-Type: application/json
+Origin: {{pageOrigin}}
+X-Origin: client
+
+{
+  "sourceKey": "/events/capstone-demo-day/",
+  "title": "Capstone Demo Day",
+  "startsAt": "2026-12-18T21:00:00Z",
+  "endsAt": "2026-12-18T23:00:00Z",
+  "timezone": "America/Los_Angeles"
+}
+
+### 4. Read the room's windows -> 200, the ones that haven't ended
+
+GET {{baseUrl}}/api/calls/{{openRoom.response.body.id}}/windows
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 5. A window that isn't an event page's times -> 400 BAD_WINDOW
+
+PUT {{baseUrl}}/api/calls/{{openRoom.response.body.id}}/windows
+Content-Type: application/json
+Origin: {{pageOrigin}}
+X-Origin: client
+
+{
+  "sourceKey": "https://elsewhere.example/",
+  "title": "Not an event",
+  "startsAt": "2026-12-18T21:00:00Z",
+  "endsAt": "2026-12-18T23:00:00Z",
+  "timezone": "America/Los_Angeles"
+}
+
+### 6. Delete it -> 204
+
+DELETE {{baseUrl}}/api/calls/{{openRoom.response.body.id}}/windows/{{saveWindow.response.body.id}}
+Content-Type: application/json
+Origin: {{pageOrigin}}
+X-Origin: client
