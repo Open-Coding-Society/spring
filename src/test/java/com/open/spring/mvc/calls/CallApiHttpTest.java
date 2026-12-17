@@ -310,6 +310,15 @@ class CallApiHttpTest {
     }
 
     @Test
+    void aMentorIsKeptOutOfTheCallOfAGroupTheirChatRefuses() throws Exception {
+        store.group(13, "Team Solo", store.people.findByUid("ada"), store.people.findByUid("grace"));
+
+        mvc.perform(fromPages(post("/api/calls")).principal(mentor).content(openBody("GROUP", "13", null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.reason").value("NOT_A_MEMBER"));
+    }
+
+    @Test
     void aTeacherCanModerate() throws Exception {
         int id = openGroupRoom();
 

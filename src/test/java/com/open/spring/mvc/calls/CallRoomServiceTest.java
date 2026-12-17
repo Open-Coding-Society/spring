@@ -185,4 +185,55 @@ class CallRoomServiceTest {
 
         assertEquals("standup", service.openFor(ada, GROUP, "12", "meeting").getPurpose());
     }
+
+    // ---- mentors: only the calls of the teams Messages lets them use (MentorCallAccess) ----
+
+    private Person mentor() {
+        return store.person(6, "morgan", "ROLE_USER", "ROLE_STUDENT", "ROLE_MENTOR");
+    }
+
+    @Test
+    void aMentorMayBeInTheCallOfATeamTheyChatWith() {
+        Person morgan = mentor();
+        store.group(40, "Team Comet", ada, niko, morgan);
+
+        assertTrue(service.canJoin(morgan, room(GROUP, "40")));
+        assertEquals("Team Comet", service.openFor(morgan, GROUP, "40", null).getTitle());
+    }
+
+    @Test
+    void aMentorIsKeptOutOfATeamTooSmallForThemEvenOnItsMemberList() {
+        Person morgan = mentor();
+        store.group(41, "Team Solo", ada, morgan);
+
+        assertFalse(service.canJoin(morgan, room(GROUP, "41")));
+        assertRefused(HttpStatus.FORBIDDEN, "NOT_A_MEMBER",
+                assertThrows(CallException.class, () -> service.openFor(morgan, GROUP, "41", null)));
+    }
+
+    @Test
+    void aMentorIsNeverInACoursesCallOrADmsCall() {
+        Person morgan = mentor();
+        store.group(70, "CSA", csaStudent, morgan);
+        store.conversation(35, morgan, ada);
+
+        assertFalse(service.canJoin(morgan, room(COURSE, "CSA")));
+        assertFalse(service.canJoin(morgan, room(DM, "35")));
+    }
+
+    @Test
+    void aTeacherWhoAlsoHoldsTheMentorRoleIsNoMentorHere() {
+        Person both = store.person(7, "tm", "ROLE_USER", "ROLE_TEACHER", "ROLE_MENTOR");
+        store.group(41, "Team Solo", ada, both);
+
+        assertTrue(service.canJoin(both, room(GROUP, "41")));
+    }
+
+    @Test
+    void theMentorRulesLeaveEveryoneElseAsTheyWere() {
+        store.group(41, "Team Solo", ada);
+
+        assertTrue(service.canJoin(ada, room(GROUP, "41")));
+        assertTrue(service.canJoin(ada, room(DM, "34")));
+    }
 }
