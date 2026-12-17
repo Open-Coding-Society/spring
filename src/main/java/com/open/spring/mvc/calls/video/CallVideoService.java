@@ -80,7 +80,7 @@ public class CallVideoService {
     /**
      * Starts a video, paused at its start, for everyone in the call. Moderators may; others only with
      * calls.video.students, and only while they are on stage. 400 VIDEO_LINK_NOT_ALLOWED for any other
-     * link, 403 NOT_IN_CALL, NOT_ALLOWED or NOT_ON_STAGE.
+     * link, 403 NOT_IN_CALL, NOT_ALLOWED or NOT_PRESENTER (a student who isn't on stage now).
      */
     public View start(Person person, long callId, LinkRequest body) {
         requireOn();
@@ -89,7 +89,7 @@ public class CallVideoService {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_ALLOWED");
         }
         if (!seat.moderator() && !presenters.isOnStage(seat.roomName(), seat.identity())) {
-            throw new CallException(HttpStatus.FORBIDDEN, "NOT_ON_STAGE");
+            throw new CallException(HttpStatus.FORBIDDEN, "NOT_PRESENTER");
         }
         CallVideoLinks.Video video = CallVideoLinks.parse(body == null ? null : body.link())
                 .orElseThrow(() -> new CallException(HttpStatus.BAD_REQUEST, "VIDEO_LINK_NOT_ALLOWED"));

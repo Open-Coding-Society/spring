@@ -121,7 +121,7 @@ class CallVideoHttpTest {
 
         start(call.ada, VIDEO).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("NOT_ALLOWED"));
         settings.setStudents(true);
-        start(call.ada, VIDEO).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("NOT_ON_STAGE"));
+        start(call.ada, VIDEO).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("NOT_PRESENTER"));
         onStage.add(InCallTestCall.identity(call.ada));
         start(call.ada, VIDEO).andExpect(status().isOk()).andExpect(jsonPath("$.startedBy").value("student"));
     }

@@ -15,7 +15,7 @@ ends.
 
 | Route | Who | Answer |
 |---|---|---|
-| `PUT /api/calls/{id}/video {link}` | a moderator in the call (or, with `calls.video.students`, the presenter on stage now; anyone else 403 `NOT_ON_STAGE`) | the video `{videoId, start, playing, position, volume, captions, stampedAt, startedBy}` |
+| `PUT /api/calls/{id}/video {link}` | a moderator in the call (or, with `calls.video.students`, the presenter on stage now; anyone else 403 `NOT_PRESENTER`) | the video `{videoId, start, playing, position, volume, captions, stampedAt, startedBy}` |
 | `POST /api/calls/{id}/video/state {playing, position, volume, captions?}` | the sender or a moderator | the new state, stamped with server time and sent on relay channel `video`; `captions` turns YouTube's captions on the TV on or off (left out: unchanged) |
 | `GET /api/calls/{id}/video` | anyone who may join | the state, or 204 |
 | `DELETE /api/calls/{id}/video` | the sender or a moderator | 204; `{stopped: true}` on channel `video` |
