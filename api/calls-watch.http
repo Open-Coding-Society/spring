@@ -1,0 +1,91 @@
+### Lap Screen API Tests
+
+This file exercises the lap screen: a moderator opens and closes it, and a
+laptop asks for a watch-only pass into the room's screen subgroup. See
+docs/calls-lap-screen.md for the rules and what each request returns.
+
+The lap screen needs Galène (`calls.media=galene` in the local server's
+`.env`); under mesh every request answers 503 `MEDIA_UNAVAILABLE`.
+Students may watch only with `calls.watch.students-allowed=true`; staff
+always may.
+
+Install the **REST Client** extension in VS Code and select the `local`
+environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
+variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page,
+so each one sends `Origin` and `X-Origin: client`. Set `groupId` to a group
+that exists on your server; the admin may open any group's room.
+
+@pageOrigin = http://localhost:4500
+@groupId = 1
+
+### 1. Sign in
+
+# @name loginWatch
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the group's room -> 200 with the room
+
+# @name watchRoom
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{groupId}}"
+}
+
+### 3. Open the lap screen -> 204
+# 403 NOT_A_MODERATOR for anyone outside calls.policy.moderator-roles; 503 MEDIA_UNAVAILABLE under mesh.
+
+POST {{baseUrl}}/api/calls/{{watchRoom.response.body.id}}/lap/open
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 4. The settings -> 200, with watch.students-allowed and watch.max-per-room in features
+# Whether the lap screen is open, and how many laptops watch, comes to the room's pages in the
+# envelope's "lap" section over the socket.
+
+GET {{baseUrl}}/api/calls/settings
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. A laptop's watch pass -> 200 {url, group ending in /screen, token, expiresIn, canModerate: false, media}
+# A student: 403 WATCH_STAFF_ONLY while calls.watch.students-allowed is false, 409 WATCH_CLOSED while the
+# lap screen is closed. A mentor: 403 WAITING_FOR_SUPERVISOR until a teacher is in the call.
+# 409 WATCH_FULL past calls.watch.max-per-room.
+
+POST {{baseUrl}}/api/calls/{{watchRoom.response.body.id}}/watch
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 6. Close the lap screen -> 204, and every student's laptop is sent out with WATCH_CLOSED
+
+POST {{baseUrl}}/api/calls/{{watchRoom.response.body.id}}/lap/close
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{}

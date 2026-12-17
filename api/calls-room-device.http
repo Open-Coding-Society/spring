@@ -1,0 +1,93 @@
+### Room Device API Tests
+
+This file exercises the room device: the teacher who paired a room TV turns
+its camera and mic on or off for its room's call. See
+docs/calls-room-device.md for the rules and what each request returns, and
+docs/calls-screens.md (and requests 19 to 27 in calls.http) for pairing a TV.
+
+The room device needs `calls.room-device.enabled=true` and
+`calls.display.pairing-enabled=true` in the local server's `.env`; with the
+first off every request answers 404 `ROOM_DEVICE_OFF`.
+
+Install the **REST Client** extension in VS Code and select the `local`
+environment. Configure the same `baseUrl`, `adminUid`, and `adminPassword`
+variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page,
+so each one sends `Origin` and `X-Origin: client`. Set `groupId` to a group
+that exists on your server.
+
+@pageOrigin = http://localhost:4500
+@groupId = 1
+
+### 1. Sign in
+
+# @name loginRoomDevice
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. A TV asks for a pairing code -> 200 {code, deviceKey, codeExpiresAt, passPollSeconds}
+
+# @name roomTvCode
+POST {{baseUrl}}/api/calls/displays/codes
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 3. Pair it with the group's room -> 200 the screen
+
+# @name roomTv
+POST {{baseUrl}}/api/calls/displays/claim
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "code": "{{roomTvCode.response.body.code}}",
+  "contextType": "GROUP",
+  "contextKey": "{{groupId}}",
+  "keepPaired": "TODAY",
+  "name": "Room 210 TV"
+}
+
+### 4. Is its room device on? -> 200 {enabled: false}
+# 403 NOT_YOURS for anyone but the teacher who paired it or a moderator of its room.
+
+GET {{baseUrl}}/api/calls/displays/{{roomTv.response.body.id}}/room-device
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. Turn it on -> 200 {enabled: true}
+# The TV then joins its room's call as the room itself while a teacher is connected.
+
+PUT {{baseUrl}}/api/calls/displays/{{roomTv.response.body.id}}/room-device
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "enabled": true
+}
+
+### 6. Turn it off -> 200 {enabled: false}, and the room device is sent out of the call
+
+PUT {{baseUrl}}/api/calls/displays/{{roomTv.response.body.id}}/room-device
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "enabled": false
+}
