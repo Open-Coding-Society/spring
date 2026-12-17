@@ -86,7 +86,9 @@ Every route checks the page's origin (`Origin` and `X-Origin: client`). The free
 eight key routes); the signed-in routes are member routes, and each handler checks the moderator again.
 
 The room envelope's `guests` section names each guest speaker in the call by identity:
-`{name, organization, label}`, from their invite (the Pages Guest badge reads it).
+`{name, organization, label}`, from their invite (the Pages Guest badge reads it). A guest has no account,
+so the envelope's `people` list names them by the same label ("Dr. Rao (UCSD)"): `CallGuestNames` is the
+calls kit's `CallParticipantName` for guests, which `CallDirectory` asks for anyone with no uid.
 
 ## What it keeps
 

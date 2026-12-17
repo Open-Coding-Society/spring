@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Every feature's extension of calls, found by type: the room envelope's sections, the TV feed's
- * sections, relay channels, membership and join rules, supervision sources, settings, service kinds
- * and pass guards. The call classes read them from here each time, so a feature only adds a @Component
+ * sections, relay channels, membership and join rules, supervision sources, settings, service kinds,
+ * pass guards and names for people with no account. The call classes read them from here each time, so a feature only adds a @Component
  * and nothing is looked up while the beans are still being made. A test adds its beans with add().
  */
 @Component
@@ -73,6 +73,10 @@ public class CallKit {
 
     public List<CallPassGuard> passGuards() {
         return all(CallPassGuard.class);
+    }
+
+    public List<CallParticipantName> participantNames() {
+        return all(CallParticipantName.class);
     }
 
     /** The relay channel with this name, if a feature registered one. */

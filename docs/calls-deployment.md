@@ -182,7 +182,7 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.token-ttl-seconds` | `60` | How long a pass works for joining. |
 | `calls.attendance-days` | `30` | Days attendance is kept before it is deleted at night. A call's record in its chat stays. |
 | `calls.policy.supervisor-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who supervises, and may join any call. |
-| `calls.policy.supervised-roles` | `ROLE_MENTOR` | Adults who need a supervisor in the call with students. |
+| `calls.policy.supervised-roles` | `ROLE_MENTOR,ROLE_CALL_GUEST` | Adults who need a supervisor in the call with students. A guest speaker (`ROLE_CALL_GUEST`) is supervised even if it is left out. |
 | `calls.policy.minor-roles` | `ROLE_STUDENT` | Students. |
 | `calls.policy.moderator-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who may pause, remove, end, show a screen on the display and pair a TV. |
 | `calls.policy.supervisor-grace-seconds` | `0` | How long a mentor stays after the last teacher leaves. |
@@ -232,13 +232,27 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.stage.slot-seconds` | `300` | A stage slot's length when the lineup gives no minutes (60-3600) ([calls-stage.md](calls-stage.md)). |
 | `calls.stage.max-lineup` | `40` | The longest run of show (1-100); a longer lineup is 400 `LINEUP_TOO_LONG`. |
 | `calls.stage.feedback-audience` | `SIGNED_IN` | Who the feedback QR after a slot is for. `SIGNED_IN`: it opens the presenter's page, where signed-in students comment. `GUESTS`: it opens `/review` on that page for anyone, which needs a teacher to open the Guest Window. Mort hasn't decided; the default is the safer one. |
+| `calls.guests.speakers-enabled` | `false` | Moderators may invite a guest speaker to a call with a link ([calls-guests.md](calls-guests.md)). The guest joins only while a teacher is connected. Off: every invite route answers 404 `GUESTS_OFF`. |
+| `calls.guests.max-invite-minutes` | `90` | The longest talk one invite is for. |
+| `calls.guests.watch-enabled` | `false` | Moderators may make Demo Night door codes, and guests with a code may watch booths' shown screens, silently, only while a teacher is at that booth. Galène only. Off: 404 `GUESTS_OFF`. |
+| `calls.guests.max-per-room` | `50` | Guests watching one booth at once; the next gets 409 `WATCH_FULL`. |
+| `calls.guests.code-hours` | `4` | The longest a door code lasts. |
+| `calls.quiz.poll-ms` | `1500` | How often a phone asks for the class quiz ([calls-quiz.md](calls-quiz.md)); it waits longer while Spring is busy. The quiz needs no switch: it runs only in a class's call, for its moderators. |
+| `calls.quiz.max-questions` | `30` | The most questions in a quiz set. |
+| `calls.quiz.max-seconds` | `120` | The longest a question stays open. |
 | `calls.school-timezone` | `America/Los_Angeles` | The clock for the night's clean-up and for "paired today". |
 | `calls.trusted-proxies` | `127.0.0.1,::1` | The proxies whose `X-Real-IP` Spring believes when it counts requests per address. Add nginx's address if it runs on another host. |
-| `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
+| `security.rate-limit.exempt-paths` | `/api/jokes,/api/calls/displays/feed,/api/calls/displays/pass,/api/calls/relay,/api/calls/guests/mesh/beat,/api/calls/guests/mesh/signal,/api/calls/guests/mesh/state` | Exact paths the site's per-address limit skips. The calls ones have limits of their own, so twenty TVs behind one school address are never refused. Add to the list; never replace it. |
 
 The `calls.broadcasts.*` keys bind to `CallBroadcastSettings`, with the defaults in its fields. They are not in
 `application.properties`, and must not be added there: `CallsPropertiesBinderTest` binds every `calls.*` key in that
 file strictly to `CallsProperties`, which has no broadcasts part. Set them in `.env` like the rest.
+
+The `calls.guests.*` and `calls.quiz.*` keys bind to `CallGuestProperties` and `CallQuizProperties`, with the
+defaults in their fields; like the broadcasts keys they must not be added to `application.properties`. A guest
+speaker is never anyone's account and never a moderator, and a door code is hashed, scoped to its rooms, expires and
+can be revoked; both need the moderator to tick that media releases are on file (400 `RELEASES_REQUIRED`).
+Mort hasn't decided either feature, so both switches stay off until a school turns them on.
 
 A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
 the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is

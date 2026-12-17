@@ -23,9 +23,10 @@ public class CallPolicySettings {
 
     /**
      * Roles that may be in a call with minors only while a supervisor is connected. A guest
-     * (CallRoles.GUEST) is supervised whether or not it is listed here.
+     * (CallRoles.GUEST) is supervised whether or not it is listed here; it is listed too, so the setting
+     * says what the code does.
      */
-    private List<String> supervisedRoles = new ArrayList<>(List.of("ROLE_MENTOR"));
+    private List<String> supervisedRoles = new ArrayList<>(List.of("ROLE_MENTOR", "ROLE_CALL_GUEST"));
 
     /** Roles counted as minors, since OCS keeps no ages. */
     private List<String> minorRoles = new ArrayList<>(List.of("ROLE_STUDENT"));

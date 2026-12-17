@@ -34,7 +34,7 @@ import com.open.spring.mvc.calls.security.TrustedClientAddress;
  * Guest speakers and booth guests over a CallTestStore: the call_guest_invite and call_guest_code tables
  * as in-memory rows behind Mockito repositories that answer as the database would (CallGuestPersistenceTest
  * runs the real queries on SQLite), the guest services wired as Spring wires them, both switches on, and the
- * join rule, the guests section and the booth pass guard in the store's kit.
+ * join rule, the guests section, the booth pass guard and the guest names in the store's kit.
  */
 public final class GuestsTestStore {
 
@@ -72,7 +72,8 @@ public final class GuestsTestStore {
                 calls.scheduler.clock);
         meshKeys = new CallGuestMeshKeyRoute(speakers, calls.properties, settings);
         codeKeys = new CallGuestCodeKeyRoute(codes, calls.properties, settings);
-        calls.with(new CallGuestJoinRule(speakers)).with(new CallGuestSection(speakers)).with(new CallBoothPassGuard(codes));
+        calls.with(new CallGuestJoinRule(speakers)).with(new CallGuestSection(speakers)).with(new CallBoothPassGuard(codes))
+                .with(new CallGuestNames(speakers));
     }
 
     public MockMvc mvc() {

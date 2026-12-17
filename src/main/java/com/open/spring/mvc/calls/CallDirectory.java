@@ -157,7 +157,7 @@ public class CallDirectory {
 
     private Map<String, Object> entry(String room, CallParticipant participant, boolean paused, Set<String> sharing) {
         Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("name", nameOf(participant.uid()));
+        entry.put("name", nameOf(room, participant));
         entry.put("roles", CallPolicy.namedRoles(policy, participant.roles()));
         entry.put("paused", paused);
         entry.put("onDisplay", presence.isOnDisplay(room, participant.identity()));
@@ -224,7 +224,7 @@ public class CallDirectory {
             item.put("identity", screen.identity());
             // only the shown few are looked up: a TV asks every few seconds
             CallParticipant who = present.get(screen.identity());
-            item.put("name", withNames ? (who == null ? "" : nameOf(who.uid())) : null);
+            item.put("name", withNames ? (who == null ? "" : nameOf(room, who)) : null);
             item.put("allowed", screen.allowed());
             shown.add(item);
             if (!screen.allowed()) {
@@ -307,6 +307,18 @@ public class CallDirectory {
         } catch (JsonProcessingException e) {
             return -1;
         }
+    }
+
+    // A person by their account; someone with none (a guest speaker) by the feature that let them in.
+    private String nameOf(String room, CallParticipant participant) {
+        if (participant.uid() != null) {
+            return nameOf(participant.uid());
+        }
+        return kit.participantNames().stream()
+                .map(names -> names.nameOf(room, participant.identity()))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .orElse("");
     }
 
     private String nameOf(String uid) {

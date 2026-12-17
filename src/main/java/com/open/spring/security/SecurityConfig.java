@@ -303,6 +303,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/calls/captions/pass").hasAuthority("ROLE_CALL_CAPTIONS")
                         .requestMatchers(HttpMethod.POST, "/api/calls/wall/passes", "/api/calls/wall/listen").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/calls/wall").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // Guests: a guest speaker's two door routes (the invite's token is checked in the handler),
+                        // then a guest's key routes, reached only with an invite's guest key or a door code.
+                        .requestMatchers(HttpMethod.POST, "/api/calls/guests/invite-info", "/api/calls/guests/join").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/calls/guests/mesh/join", "/api/calls/guests/mesh/hello", "/api/calls/guests/mesh/beat",
+                                "/api/calls/guests/mesh/signal", "/api/calls/guests/mesh/state", "/api/calls/guests/mesh/leave",
+                                "/api/calls/guests/booths", "/api/calls/guests/watch").hasAuthority("ROLE_CALL_GUEST")
+                        // The quiz: approving a student's set and giving out paper answer cards are for staff.
+                        .requestMatchers(HttpMethod.POST, "/api/calls/quiz-sets/*/approve").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/calls/quiz/cards").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/calls/quiz/cards").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =========================================================
 
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
@@ -395,6 +405,19 @@ public class SecurityConfig {
         policy.put("POST /api/calls/wall/passes", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("POST /api/calls/wall/listen", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("DELETE /api/calls/wall", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("POST /api/calls/guests/invite-info", "permitAll");
+        policy.put("POST /api/calls/guests/join", "permitAll");
+        policy.put("POST /api/calls/guests/mesh/join", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/mesh/hello", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/mesh/beat", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/mesh/signal", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/mesh/state", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/mesh/leave", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/booths", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/guests/watch", "ROLE_CALL_GUEST");
+        policy.put("POST /api/calls/quiz-sets/*/approve", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/calls/quiz/cards", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("PUT /api/calls/quiz/cards", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }

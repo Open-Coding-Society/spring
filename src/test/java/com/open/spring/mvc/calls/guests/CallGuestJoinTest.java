@@ -169,6 +169,19 @@ class CallGuestJoinTest {
         assertEquals(Optional.empty(), guests.speakers.labelIn(roomName, CallTestStore.identityOf("mort")), "a person is no guest");
     }
 
+    @ParameterizedTest
+    @MethodSource("transports")
+    void everyoneInTheCallSeesTheGuestNamedByTheirInvite(String transport) throws Exception {
+        build(transport);
+        String token = invite(30);
+        guests.teacherIn(roomName, "mort");
+        String identity = joined(token).get("identity").asText();
+        guests.calls.presence.joined(roomName, "c-guest", guests.calls.presence.holderOf(identity));
+        Map<?, ?> people = (Map<?, ?>) guests.calls.directory.current(roomName).get("people");
+        assertEquals("Dr. Rao (UCSD)", ((Map<?, ?>) people.get(identity)).get("name"));
+        assertEquals("mort", ((Map<?, ?>) people.get(CallTestStore.identityOf("mort"))).get("name"));
+    }
+
     @Test
     void onGaleneTheGuestArrivingWithNoTeacherIsSentBackToWait() throws Exception {
         build("galene");

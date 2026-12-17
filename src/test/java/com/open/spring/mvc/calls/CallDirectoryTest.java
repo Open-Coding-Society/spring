@@ -101,6 +101,22 @@ class CallDirectoryTest {
     }
 
     @Test
+    void someoneWithNoAccountIsNamedByTheFeatureThatLetThemIn() {
+        store.presence.joined(ROOM, "c7", new CallParticipant("guest-7", null, Set.of("ROLE_CALL_GUEST")));
+        store.presence.joined(ROOM, "c8", new CallParticipant("guest-8", null, Set.of("ROLE_CALL_GUEST")));
+        store.presence.joined(ROOM, "c1", participant("ada", "ROLE_STUDENT"));
+        // a feature's name for someone with an account never replaces the account's name
+        store.kit.add((com.open.spring.mvc.calls.kit.CallParticipantName) (room, identity) -> ROOM.equals(room)
+                && !"guest-8".equals(identity) ? java.util.Optional.of("Dr. Rao (UCSD)") : java.util.Optional.empty());
+
+        store.directory.publish(ROOM);
+
+        assertEquals("Dr. Rao (UCSD)", ((Map<?, ?>) published().get("guest-7")).get("name"));
+        assertEquals("", ((Map<?, ?>) published().get("guest-8")).get("name"), "no feature knows them");
+        assertEquals("Ada Lovelace", ((Map<?, ?>) published().get(CallTestStore.identityOf("ada"))).get("name"));
+    }
+
+    @Test
     void uidsStayInSpring() {
         store.presence.joined(ROOM, "c1", participant("ada", "ROLE_STUDENT"));
 

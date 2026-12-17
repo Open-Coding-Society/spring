@@ -22,7 +22,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import com.open.spring.mvc.calls.kit.CallKit;
+import com.open.spring.mvc.calls.guests.CallGuestCodeJpaRepository;
+import com.open.spring.mvc.calls.guests.CallGuestInviteJpaRepository;
 import com.open.spring.mvc.calls.pairing.CallDisplayClaimJpaRepository;
+import com.open.spring.mvc.calls.quiz.CallQuizCardJpaRepository;
+import com.open.spring.mvc.calls.quiz.CallQuizSetJpaRepository;
 import com.open.spring.mvc.calls.pairing.CallDisplayClaimService;
 import com.open.spring.mvc.calls.pairing.CallDisplayKeyRoute;
 import com.open.spring.mvc.calls.pairing.CallDisplayPassGuard;
@@ -104,6 +108,26 @@ class CallsBootTest {
         @Bean
         CallDisplayClaimJpaRepository callDisplayClaimJpaRepository() {
             return mock(CallDisplayClaimJpaRepository.class);
+        }
+
+        @Bean
+        CallGuestInviteJpaRepository callGuestInviteJpaRepository() {
+            return mock(CallGuestInviteJpaRepository.class);
+        }
+
+        @Bean
+        CallGuestCodeJpaRepository callGuestCodeJpaRepository() {
+            return mock(CallGuestCodeJpaRepository.class);
+        }
+
+        @Bean
+        CallQuizSetJpaRepository callQuizSetJpaRepository() {
+            return mock(CallQuizSetJpaRepository.class);
+        }
+
+        @Bean
+        CallQuizCardJpaRepository callQuizCardJpaRepository() {
+            return mock(CallQuizCardJpaRepository.class);
         }
     }
 
