@@ -1,0 +1,100 @@
+### Mentor Hour: a board call's agenda
+
+This file exercises a board call (a mentor hour) and its agenda: opening a capstone team's room with the
+purpose `board`, reading the agenda, and Start, Next and Stop. See docs/calls-mentor-hour.md for what each
+answers and who may send it.
+
+A board call needs `board` in `calls.purposes` (`meeting,standup,board`). Only a capstone team's group has
+one: any other group's board call refuses everyone with 403 `NOT_A_BOARD_CALL` when they ask for a pass,
+and its agenda routes answer 409 `NOT_A_BOARD_CALL`.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. Set `teamGroupId` to the id of a
+group `data/capstone_groups.json` names (the seed's "OCS Comm and Cap"). Start, Next and Stop answer only
+someone in the call: join it from the call page first (`/calls/?group=<id>&purpose=board`), signed in as
+the same person.
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+
+### 1. Sign in
+
+# @name loginAgenda
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the team's board call -> 200 with the room, purpose "board"
+# A room that is live keeps the purpose its call began with.
+
+# @name openBoard
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{teamGroupId}}",
+  "purpose": "board"
+}
+
+### 3. Read the agenda -> 200 {sections: [], index: 0, endsAt: null, running: false} before anyone starts it
+
+GET {{baseUrl}}/api/calls/{{openBoard.response.body.id}}/agenda
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. Start it -> 200 {sections, index: 0, endsAt: now + 5 minutes, running: true}
+# 403 NOT_IN_CALL until you are in the call; 400 BAD_AGENDA for no sections, more than
+# calls.agenda.max-sections, a section over calls.agenda.max-minutes, or a key that isn't a lowercase word.
+
+POST {{baseUrl}}/api/calls/{{openBoard.response.body.id}}/agenda/start
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "sections": [
+    { "key": "wins", "minutes": 5 },
+    { "key": "blockers", "minutes": 10 },
+    { "key": "asks", "minutes": 10 },
+    { "key": "next-steps", "minutes": 5 }
+  ]
+}
+
+### 5. Next section -> 200 with index 1 and a fresh endsAt; after the last one, running false and index 4
+
+POST {{baseUrl}}/api/calls/{{openBoard.response.body.id}}/agenda/next
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 6. Stop -> 200 with running false and endsAt null; the sections and index stay
+
+POST {{baseUrl}}/api/calls/{{openBoard.response.body.id}}/agenda/stop
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+### 7. Stop again -> 409 AGENDA_NOT_RUNNING
+
+POST {{baseUrl}}/api/calls/{{openBoard.response.body.id}}/agenda/stop
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
