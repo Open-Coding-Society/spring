@@ -25,9 +25,11 @@ import com.open.spring.mvc.github.GitHubRepoRef;
 /**
  * A team's brief: what it did on GitHub since a time (docs/github-loop.md). Four reads through the kit's reader and
  * cache, after the repo answer the reader keeps anyway: the commits since, the pull requests by update, the issues
- * updated since (with their bodies, for the action markers) and the check runs on the default branch. When GitHub
- * is busy or unreachable, the brief is made from the copies the reader kept, and the refusal carries it as the last
- * copy, so a page shows what it last knew with when.
+ * updated since (with their bodies, for the action markers) and the check runs on the default branch. The issues are
+ * read from ACTION_LOOKBACK before since, so an issue opened from the minutes while the call still ran is still its
+ * line's; the brief's actionsSince says from when, and only the issues' counts keep to since. When GitHub is busy or
+ * unreachable, the brief is made from the copies the reader kept, and the refusal carries it as the last copy, so a
+ * page shows what it last knew with when.
  */
 @Component
 public class GitHubBriefBuilder {
@@ -39,12 +41,17 @@ public class GitHubBriefBuilder {
     private static final int MOST_COMMITS = 100;
     private static final int MOST_PULLS = 50;
     private static final int MOST_ISSUES = 100;
+    /** Longer than a mentor call runs: the minutes are posted before the call ends, and its issues may open then. */
+    static final Duration ACTION_LOOKBACK = Duration.ofHours(3);
 
-    /** The brief as GET /api/github/brief/{groupId} answers it. */
-    public record Brief(String repo, String since, String asOf, boolean stale, Commits commits, Pulls pulls,
-            IssueCounts issues, CheckState checks, List<Action> actions) {
+    /**
+     * The brief as GET /api/github/brief/{groupId} answers it. actionsSince is when the read for action markers
+     * starts: a Next steps line posted after it that no action names is not on GitHub yet.
+     */
+    public record Brief(String repo, String since, String actionsSince, String asOf, boolean stale, Commits commits,
+            Pulls pulls, IssueCounts issues, CheckState checks, List<Action> actions) {
         Brief asStale() {
-            return new Brief(repo, since, asOf, true, commits, pulls, issues, checks, actions);
+            return new Brief(repo, since, actionsSince, asOf, true, commits, pulls, issues, checks, actions);
         }
     }
 
@@ -124,8 +131,8 @@ public class GitHubBriefBuilder {
                 refusals, times));
         List<GitHubData.Pull> pulls = list(read(() -> reader.pulls(ref, "all", "updated", MOST_PULLS, priority), List.class,
                 refusals, times));
-        List<GitHubData.Issue> issues = list(read(() -> reader.issues(ref, since, "all", MOST_ISSUES, priority), List.class,
-                refusals, times));
+        List<GitHubData.Issue> issues = list(read(() -> reader.issues(ref, actionsSince(since), "all", MOST_ISSUES, priority),
+                List.class, refusals, times));
         String branch = repo.defaultBranch() == null ? "main" : repo.defaultBranch();
         GitHubData.Checks checks = read(() -> reader.checkRuns(ref, branch, priority), GitHubData.Checks.class, refusals, times);
         Instant asOf = times.stream().min(Comparator.naturalOrder()).orElse(clock.instant());
@@ -166,8 +173,13 @@ public class GitHubBriefBuilder {
     /** The brief from what GitHub answered, as of now. */
     static Brief compose(long groupId, String repo, Instant since, Instant now, Instant asOf, int reviewDays,
             List<GitHubData.Commit> commits, List<GitHubData.Pull> pulls, List<GitHubData.Issue> issues, GitHubData.Checks checks) {
-        return new Brief(repo, since.toString(), asOf.toString(), false, commits(commits), pulls(pulls, since, now, reviewDays),
-                issueCounts(issues, since), checkState(checks), actions(issues, groupId));
+        return new Brief(repo, since.toString(), actionsSince(since).toString(), asOf.toString(), false, commits(commits),
+                pulls(pulls, since, now, reviewDays), issueCounts(issues, since), checkState(checks), actions(issues, groupId));
+    }
+
+    /** Where the read for action markers starts: ACTION_LOOKBACK before since. */
+    static Instant actionsSince(Instant since) {
+        return since.minus(ACTION_LOOKBACK);
     }
 
     private static Commits commits(List<GitHubData.Commit> commits) {

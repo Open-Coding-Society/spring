@@ -125,6 +125,20 @@ class GitHubBriefBuilderTest {
     }
 
     @Test
+    void anIssueOpenedFromTheMinutesWhileTheCallStillRanIsStillItsLinesIssue() {
+        // Opened an hour before the call ended (since), from the minutes posted during it: an action, but not opened since.
+        List<GitHubData.Issue> issues = List.of(
+                issue(16, "open", "<!-- ocs-action:12:0a1b2c3d4e -->", "2026-11-17T22:10:00Z", null));
+        GitHubBriefBuilder.Brief brief = GitHubBriefBuilder.compose(12, "ocs-demo/comm-and-cap", SINCE, NOW, NOW, 3, List.of(),
+                List.of(), issues, checks());
+
+        assertEquals(List.of("0a1b2c3d4e"), brief.actions().stream().map(GitHubBriefBuilder.Action::key).toList());
+        assertEquals(0, brief.issues().opened());
+        assertEquals("2026-11-17T20:10:00Z", brief.actionsSince(), "the issues are read from three hours before since");
+        assertEquals(brief.actionsSince(), brief.asStale().actionsSince());
+    }
+
+    @Test
     void aMarkerCountsOnlyWithThisTeamsIdAndTenHexCharacters() {
         Map<String, GitHubData.Issue> found = ActionMarkers.scan(List.of(
                 issue(1, "open", "<!-- ocs-action:12:a1b2c3d4e5 -->", "2026-11-18T00:30:00Z", null),

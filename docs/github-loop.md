@@ -19,7 +19,7 @@ between requests and the kit's cache answers them. A since that isn't an ISO ins
 The answer:
 
 ```
-{repo, since, asOf, stale,
+{repo, since, actionsSince, asOf, stale,
  commits: {count, authors: [{login, count, recent}], recent: [{sha7, message, login, url}]},
  pulls: {merged: [{number, title, url, mergedAt}], opened: [{number, title, url, createdAt}],
          waiting: [{number, title, url, days, checks}]},
@@ -36,11 +36,14 @@ The answer:
   checks per pull request (the radar does).
 - `issues` counts the issues closed and opened since (pull requests aren't issues).
 - `checks` is the check runs on the default branch's head.
-- `actions` maps each action marker in the issue bodies read to its issue (below).
+- `actions` maps each action marker in the issue bodies read to its issue (below). The issues are read from three
+  hours before since, which `actionsSince` gives: the minutes are posted before a call ends, and an issue opened from
+  them while the call still ran is still its line's. A Next steps line posted after `actionsSince` that no action
+  names is not on GitHub yet; for an older line the brief can't say, since an issue nobody touched since isn't read.
 - `asOf` is when GitHub sent the oldest answer the brief used; `stale` is false.
 
 It costs at most four GitHub reads, all through the kit's cache: the commits since, the pull requests sorted by
-update (50), the issues updated since (100, with their bodies) and the check runs on the default branch. The repo
+update (50), the issues updated since `actionsSince` (100, with their bodies) and the check runs on the default branch. The repo
 answer it takes the default branch from is the one the reader keeps anyway.
 
 Refusals are the kit's (`GITHUB_NO_REPO`, `GITHUB_REPO_PRIVATE`, `GITHUB_NOT_FOUND`, `GITHUB_OFF`). When GitHub is

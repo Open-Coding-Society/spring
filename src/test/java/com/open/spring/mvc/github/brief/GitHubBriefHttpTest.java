@@ -49,6 +49,7 @@ class GitHubBriefHttpTest {
         github.send(get(PATH), "callstudent1").andExpect(status().isOk())
                 .andExpect(jsonPath("$.repo").value("ocs-demo/comm-and-cap"))
                 .andExpect(jsonPath("$.since").value("2026-11-17T23:10:00Z"))
+                .andExpect(jsonPath("$.actionsSince").value("2026-11-17T20:10:00Z"))
                 .andExpect(jsonPath("$.stale").value(false))
                 .andExpect(jsonPath("$.asOf").exists())
                 .andExpect(jsonPath("$.commits.count").value(10))
@@ -72,6 +73,8 @@ class GitHubBriefHttpTest {
         List<String> asked = github.gitHub.asked.stream().map(GitHubStub.Asked::target).toList();
         assertTrue(asked.stream().anyMatch(target -> target.contains("/commits?") && target.contains("since=2026-11-17T23%3A10%3A00Z")),
                 asked.toString());
+        assertTrue(asked.stream().anyMatch(target -> target.contains("/issues?") && target.contains("since=2026-11-17T20%3A10%3A00Z")),
+                "the issues from three hours before, so one opened while the call ran is found: " + asked);
         assertTrue(asked.size() <= 5, "the repo answer (the default branch) and four reads: " + asked);
 
         github.send(get(PATH), "callstudent2").andExpect(status().isOk());
