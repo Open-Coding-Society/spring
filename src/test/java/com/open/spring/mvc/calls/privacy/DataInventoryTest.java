@@ -31,6 +31,12 @@ class DataInventoryTest {
     private static final Pattern SETTING_IN_TEXT = Pattern.compile(
             "\\b((?:calls|mentor-hours|capstone|matching|calendar|courses)(?:\\.[a-z0-9-]+)+)");
 
+    // Sections the GitHub round's lanes add, listed on the sheet before they are built: code-together's walk, site
+    // and pair, github-showcase's ship. Each is excused from "on the sheet but not in the code" only while the code
+    // doesn't have it; once built it is checked like every other section, and the name can leave this list.
+    static final Set<String> PLANNED_SECTIONS = Set.of("room-state walk", "room-state site", "room-state pair",
+            "room-state ship", "tv-feed site", "tv-feed ship");
+
     private static DataInventory sheet;
     private static CallsCodeCatalog code;
 
@@ -60,6 +66,13 @@ class DataInventoryTest {
         Set<String> missing = new TreeSet<>(needed);
         missing.removeAll(listed);
         return missing;
+    }
+
+    // What the sheet lists of one kind of section that the code doesn't have, less the planned ones not built yet.
+    private static Set<String> listedButAbsent(String type, Set<String> sections) throws IOException {
+        Set<String> absent = missing(stored(type), sections);
+        absent.removeIf(name -> PLANNED_SECTIONS.contains(type + " " + name));
+        return absent;
     }
 
     @Test
@@ -99,7 +112,7 @@ class DataInventoryTest {
         Set<String> sections = code().roomStateSections();
 
         assertEquals(Set.of(), missing(sections, stored("room-state")), "room-state sections the sheet doesn't list");
-        assertEquals(Set.of(), missing(stored("room-state"), sections), "room-state sections on the sheet that don't exist");
+        assertEquals(Set.of(), listedButAbsent("room-state", sections), "room-state sections on the sheet that don't exist");
     }
 
     @Test
@@ -107,7 +120,7 @@ class DataInventoryTest {
         Set<String> sections = code().feedSections();
 
         assertEquals(Set.of(), missing(sections, stored("tv-feed")), "TV feed sections the sheet doesn't list");
-        assertEquals(Set.of(), missing(stored("tv-feed"), sections), "TV feed sections on the sheet that don't exist");
+        assertEquals(Set.of(), listedButAbsent("tv-feed", sections), "TV feed sections on the sheet that don't exist");
     }
 
     @Test
@@ -205,6 +218,17 @@ class DataInventoryTest {
                 .filter(entry -> entry.stores().contains("memory GitHubCache")).findFirst().orElseThrow();
         assertEquals("memory", answers.kind(), "GitHub's answers are never written to the database");
         assertEquals("calls.github.cache-minutes", answers.setting());
+    }
+
+    @Test
+    void aPlannedSectionIsOneTheSheetListsForTheLiveCall() throws Exception {
+        Set<String> listed = new TreeSet<>(stored("room-state").stream().map(name -> "room-state " + name).toList());
+        listed.addAll(stored("tv-feed").stream().map(name -> "tv-feed " + name).toList());
+
+        assertEquals(Set.of(), missing(PLANNED_SECTIONS, listed), "planned sections the sheet doesn't list");
+        DataInventory.Entry live = sheet().entries().stream()
+                .filter(entry -> entry.stores().contains("room-state walk")).findFirst().orElseThrow();
+        assertEquals("memory", live.kind(), "what a call shows from GitHub lives only while the call runs");
     }
 
     @Test

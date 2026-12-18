@@ -456,6 +456,20 @@ entries:
     retention: Cleared when the call ends. A Spring restart loses it.
     how_to_delete: A moderator clears the lineup, or the call ends.
 
+  - name: What a team's call shows from GitHub
+    kind: memory
+    where: Spring's memory, while the call runs
+    stores: [room-state walk, room-state site, room-state pair, room-state ship, tv-feed site, tv-feed ship]
+    fields:
+      - the pull request walkthrough's file and line, so someone who joins late lands in the same place
+      - the team's own site shown on the room TV, and the role of who started it
+      - pair mode's order of drivers, whose turn it is and how long it has left
+      - the call's last few ship moments (a pull request merged, its checks passing), with no GitHub logins
+    purpose: Keeps everyone in a team's call, and the room's TV, on the same part of the team's real work.
+    who_can_read: The people in the call. The room's TV gets only its own room's feed, never a login.
+    retention: Cleared when the call ends. A Spring restart loses it.
+    how_to_delete: A moderator stops the walkthrough, the site or pair mode, or the call ends.
+
   - name: Mentor hour agenda
     kind: memory
     where: Spring's memory, while the call runs
