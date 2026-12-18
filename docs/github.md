@@ -144,6 +144,6 @@ receipts already linked stay readable).
 
 `./mvnw test -Dtest='com/open/spring/mvc/github/*Test,com/open/spring/mvc/capstone/advice/*Test'`. The reader
 tests run against `GitHubStub`, a stand-in GitHub on this machine, and check the token never reaches a log line
-(a log capture). The test setup's fake GitHub (`~/ocs-test-calls/fake-github/`) answers every read above with
-ETags, counting `X-RateLimit-*` headers and fixture repos (`ocs-demo/comm-and-cap`, `ocs-demo/nova`,
+(a log capture). The test setup's fake GitHub (`~/ocs-test-calls/helpers/fake-github/`, port 9557) answers every
+read above with ETags, counting `X-RateLimit-*` headers and fixture repos (`ocs-demo/comm-and-cap`, `ocs-demo/nova`,
 `ocs-demo/secret`).
