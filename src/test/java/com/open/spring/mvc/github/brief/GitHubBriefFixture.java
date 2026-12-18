@@ -36,7 +36,7 @@ import com.open.spring.mvc.groups.MentorAccess;
 import com.open.spring.mvc.person.Person;
 
 /**
- * GET /api/github/brief/{groupId} over a CallTestStore's people and groups, advice's repo
+ * GET /api/github/brief/{groupId} and /api/github/radar over a CallTestStore's people and groups, advice's repo
  * table on real SQLite and a stand-in GitHub on this machine. OCS Comm and Cap (12) saved ocs-demo/comm-and-cap and
  * Jarvis3000 (13) ocs-demo/nova; callmentor mentors both. Solo (14) has one student, so its mentor isn't approved
  * there. The clock starts on Sunday 2026-11-22 at noon UTC; the fixtures under github/brief/ are dated around it.
@@ -156,7 +156,10 @@ final class GitHubBriefFixture implements AutoCloseable {
         reader = new GitHubReader(properties, api, budget, new GitHubCache(properties, calls.scheduler.clock), calls.scheduler.clock);
         GitHubBriefBuilder builder = new GitHubBriefBuilder(reader, loop, calls.scheduler.clock);
         LastCallEnd lastCall = new LastCallEnd(calls.rooms, calls.attendance, loop);
-        mvc = MockMvcBuilders.standaloneSetup(new GitHubBriefController(calls.controller(), repos, reader, builder, lastCall))
+        GitHubRadar radar = new GitHubRadar(reader, budget, repos, teams, mentors, calls.groups, calls.courses, loop,
+                calls.scheduler.clock);
+        mvc = MockMvcBuilders.standaloneSetup(new GitHubBriefController(calls.controller(), repos, reader, builder, lastCall),
+                new GitHubRadarController(calls.controller(), radar))
                 .setControllerAdvice(calls.exceptionHandler(), new GitHubExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
                 .build();
