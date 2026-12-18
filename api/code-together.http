@@ -65,7 +65,8 @@ Accept: application/json
 
 ### 5. Present it -> 200 the walk section {url, number, presenter, role, file, hunk, line, seq, headSha}
 # The first sender presents; then the presenter or a moderator (who takes over). 403 NOT_PRESENTER; 429 SLOW_DOWN
-# faster than calls.walk.min-interval-ms. line is R<n> (the new side) or L<n> (the old side).
+# faster than calls.walk.min-interval-ms. line is R<n> (the new side) or L<n> (the old side). Add "reload": true to
+# read the pull request again after new commits (the walk's headSha changes).
 
 PUT {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/walk
 Origin: {{pageOrigin}}

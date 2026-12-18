@@ -33,7 +33,7 @@ import com.open.spring.mvc.person.Person;
 @Service
 public class CallWalks {
 
-    public record WalkRequest(String url, String file, Integer hunk, String line) {
+    public record WalkRequest(String url, String file, Integer hunk, String line, Boolean reload) {
     }
 
     /** The room state section walk: small, whatever the pull request's size. */
@@ -67,7 +67,10 @@ public class CallWalks {
         this.settings = settings;
     }
 
-    /** PUT /api/calls/{id}/walk {url, file, hunk, line}: starts a walkthrough or moves it. */
+    /**
+     * PUT /api/calls/{id}/walk {url, file, hunk, line, reload}: starts a walkthrough or moves it. A move never asks
+     * GitHub; reload: true reads the same pull request again, for commits pushed since it was opened.
+     */
     public State move(Person person, long callId, WalkRequest body) {
         CallSeats.Seat seat = seats.of(person, callId).requireInCall();
         if (body == null || body.url() == null) {
@@ -84,7 +87,7 @@ public class CallWalks {
             throw new CallException(HttpStatus.TOO_MANY_REQUESTS, "SLOW_DOWN", CallRateLimits.retryAfterSeconds(wait));
         }
         CallPullReads.PullView pull;
-        if (current != null && current.pull().url().equals(link.url())) {
+        if (current != null && current.pull().url().equals(link.url()) && !Boolean.TRUE.equals(body.reload())) {
             pull = current.pull();
         } else {
             shares.admit(person, callId);

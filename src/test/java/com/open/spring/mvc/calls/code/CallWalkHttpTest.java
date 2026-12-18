@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -152,6 +153,34 @@ class CallWalkHttpTest {
             assertTrue(size < 1024, "the walk section is " + size + " bytes");
             int tvSize = github.json.writeValueAsBytes(github.walks.forTv(github.call.roomName()).orElseThrow()).length;
             assertTrue(tvSize < 8192, "the TV's hunk is " + tvSize + " bytes");
+        }
+    }
+
+    @Test
+    void aReloadReadsThePullRequestAgainSoTheRoomWalksItsNewCommits() throws Exception {
+        for (InCallTestCall call : new InCallTestCall[] {InCallTestCall.galene(), InCallTestCall.mesh()}) {
+            try (CodeTogetherCall github = started(call)) {
+                walk(github, call.ada, "{\"url\":\"" + PULL + "\"}").andExpect(status().isOk())
+                        .andExpect(jsonPath("$.headSha").value(CodeTogetherCall.SHA));
+                String pushed = "5a".repeat(20);
+                byte[] moved = new String(GitHubStub.fixture("pull.json"), StandardCharsets.UTF_8).replace(CodeTogetherCall.SHA, pushed)
+                        .getBytes(StandardCharsets.UTF_8);
+                github.gitHub.answer(CodeTogetherCall.REPO + "/pulls/7", asked -> new GitHubStub.Answer(200, Map.of(), moved, false));
+                github.gitHub.answer(CodeTogetherCall.REPO + "/commits/" + pushed + "/check-runs?per_page=100", 200, "check-runs.json");
+                call.store.scheduler.advance(Duration.ofMinutes(11));
+                walk(github, call.ada, "{\"url\":\"" + PULL + "\",\"file\":\"src/planner/Planner.java\"}").andExpect(status().isOk())
+                        .andExpect(jsonPath("$.headSha").value(CodeTogetherCall.SHA));
+                assertEquals(1, github.gitHub.count(CodeTogetherCall.REPO + "/pulls/7"), "a move reads nothing");
+                call.store.scheduler.advance(Duration.ofSeconds(1));
+                walk(github, call.niko, "{\"url\":\"" + PULL + "\",\"reload\":true}").andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.reason").value("NOT_PRESENTER"));
+                walk(github, call.ada, "{\"url\":\"" + PULL + "\",\"file\":\"src/planner/Planner.java\",\"reload\":true}")
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.headSha").value(pushed))
+                        .andExpect(jsonPath("$.file").value("src/planner/Planner.java"))
+                        .andExpect(jsonPath("$.presenter").value(InCallTestCall.identity(call.ada)));
+                assertEquals(2, github.gitHub.count(CodeTogetherCall.REPO + "/pulls/7"));
+            }
         }
     }
 }

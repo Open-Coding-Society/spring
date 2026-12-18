@@ -45,7 +45,9 @@ is `{repo, path, startLine, endLine, sha}` with the repo's name only (an owner c
 walkthrough; `DELETE` ends it. The first sender presents. After that only the presenter moves it, or a
 moderator, who takes over by moving it (403 `NOT_PRESENTER` for anyone else). Moves come at most once per
 `calls.walk.min-interval-ms` in the long run (two may come at once; 429 `SLOW_DOWN`). `line` is `R<n>` (a line on
-the new side) or `L<n>` (the old side). The pull request is read once per walkthrough, so moves never ask GitHub.
+the new side) or `L<n>` (the old side). The pull request is read once per walkthrough, so moves never ask GitHub;
+`reload: true` from the presenter or a moderator reads it again, for commits pushed since it was opened, and the
+room's `headSha` changes so every page reads it again too.
 
 - Room state `walk`: `{url, number, presenter, role, file, hunk, line, seq, headSha}`, a few hundred bytes
   whatever the pull request's size, so a late joiner lands on the same line.
