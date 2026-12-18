@@ -40,11 +40,13 @@ final class CodeTogetherCall implements AutoCloseable {
     final GitHubStub gitHub = new GitHubStub();
     final GitHubProperties gitHubProperties = new GitHubProperties();
     final CallGitHubShareSettings shareSettings = new CallGitHubShareSettings();
+    final CallWalkSettings walkSettings = new CallWalkSettings();
     final ObjectMapper json = new ObjectMapper();
     GitHubReader reader;
     CallGitHubShares shares;
     CallCodeLinks links;
     CallPullReads pulls;
+    CallWalks walks;
     private MockMvc mvc;
 
     private CodeTogetherCall(InCallTestCall call, String token) {
@@ -55,8 +57,10 @@ final class CodeTogetherCall implements AutoCloseable {
         shares = new CallGitHubShares(call.seats, call.store.limits, shareSettings, reader);
         links = new CallCodeLinks(shares, reader, shareSettings);
         pulls = new CallPullReads(shares, reader, shareSettings);
+        walks = new CallWalks(call.seats, call.store.directory, pulls, shares, call.store.limits, walkSettings);
+        call.store.with(new CallWalkSections(walks));
         mvc = MockMvcBuilders.standaloneSetup(new GitHubFileController(call.calls(), links),
-                new GitHubPullController(call.calls(), pulls))
+                new GitHubPullController(call.calls(), pulls), new CallWalkController(call.calls(), walks))
                 .setControllerAdvice(call.store.exceptionHandler(), new GitHubExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
                 .build();
