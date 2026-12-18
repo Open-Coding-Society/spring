@@ -81,6 +81,15 @@ public final class GitHubData {
             Instant createdAt, Instant updatedAt, Instant closedAt, Instant mergedAt, String headSha, String headRef,
             String baseRef, String url, List<String> requestedReviewers, Integer additions, Integer deletions,
             Integer changedFiles, Integer commits, List<String> labels) {
+        /** A pull request without its labels, as code written before they were read makes one: it has none. */
+        public Pull(int number, String title, String state, boolean draft, boolean merged, String author,
+                Instant createdAt, Instant updatedAt, Instant closedAt, Instant mergedAt, String headSha, String headRef,
+                String baseRef, String url, List<String> requestedReviewers, Integer additions, Integer deletions,
+                Integer changedFiles, Integer commits) {
+            this(number, title, state, draft, merged, author, createdAt, updatedAt, closedAt, mergedAt, headSha, headRef,
+                    baseRef, url, requestedReviewers, additions, deletions, changedFiles, commits, List.of());
+        }
+
         static Pull from(JsonNode node) {
             Instant mergedAt = time(node, "merged_at");
             boolean single = node.has("changed_files");

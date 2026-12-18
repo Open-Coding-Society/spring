@@ -50,6 +50,15 @@ class GitHubBriefBuilderTest {
         return new GitHubData.Checks(runs.size(), runs);
     }
 
+    /** Other lanes build a pull request without labels (their tests' fakes); it reads as one with none. */
+    @Test
+    void aPullRequestMadeWithoutLabelsHasNone() {
+        GitHubData.Pull made = new GitHubData.Pull(7, "Pull 7", "open", false, false, "callstudent1",
+                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:00:00Z"), null, null, "a".repeat(40),
+                "branch", "main", URL + "/pull/7", List.of("callmentor"), null, null, null, null);
+        assertEquals(List.of(), made.labels());
+    }
+
     @Test
     void aCommitsFirstLineIsCutTo120CharactersAndTheRecentAreTheNewestEight() {
         String longLine = "x".repeat(150);
