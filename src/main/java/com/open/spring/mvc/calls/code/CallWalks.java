@@ -116,6 +116,11 @@ public class CallWalks {
         directory.publish(seat.roomName());
     }
 
+    /** The pull request this room is walking through (for review notes), or empty. */
+    Optional<CallPullReads.PullView> pullOf(String roomName) {
+        return Optional.ofNullable(byRoom.get(roomName)).map(Walk::pull);
+    }
+
     public Optional<State> stateFor(CallRoomEntity room) {
         return Optional.ofNullable(byRoom.get(room.getRoomName())).map(CallWalks::stateOf);
     }

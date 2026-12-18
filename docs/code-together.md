@@ -53,6 +53,23 @@ the new side) or `L<n>` (the old side). The pull request is read once per walkth
   [{kind, old, new, text, selected}], more}`: about 12 lines of the current hunk around the selected line (or its
   first change), each cut at 160 characters.
 
+### Review notes
+
+Anyone in the call notes a line on the relay's `review` channel (`CallReviewChannel`, `CallReviews`), at most one
+note in 2 seconds: `{path, line, text}`, where `path` is one of the walked pull request's files and `line` is `R<n>`,
+a line its patch shows on the new side (an added or unchanged line; a removed line has no place at `headSha`).
+Without a walkthrough it's 409 `WALK_NOT_RUNNING`; any other note is 400 `invalid_body`. The text becomes one line
+(control characters and runs of spaces become one space) of at most 280 characters.
+
+- The chat: `CallReviewChatLine` writes `[[review|<permalinkBase>/<path>#L<n>]] <text>` into the call's chat as the
+  note's author (the group's or DM's chat, or a course's class group's, the way room notes announce themselves). The
+  path is percent-encoded, so a `|` or `]` in it can't end the marker. Messages' marker fields follow a `|`, so the
+  line is `[[review|...]]` rather than the spec's `[[review ...]]`. Messages draws it with the pages'
+  `call-review-line.js`. A chat that can't be written only loses the line; the note's text is never logged.
+- Room state `review`: `{url, notes: [{id, path, line, text, role}]}`, the walkthrough's latest 20 notes, with the
+  author's role and never a name, so every laptop marks the line. It empties when another pull request is walked
+  through or the call ends. The TV never gets notes.
+
 ## Our site on the TV
 
 `PUT /api/calls/{id}/site` (`CallSiteController`, `CallSites`) takes `{url}` to show a site, `{action: "reload"}`,
@@ -119,7 +136,7 @@ None of these are in `application.properties` (each class keeps its default); se
 ## Tests
 
 `SiteRulesTest`, `GitHubFileHttpTest`, `GitHubPullHttpTest`, `CallWalkHttpTest`, `CallSiteHttpTest`,
-`CallPairHttpTest`, `CallBoardChannelTest` and `CallCodeSourceHttpTest` in `src/test/java/.../calls/code/`, over
+`CallPairHttpTest`, `CallBoardChannelTest`, `CallReviewChannelTest` and `CallCodeSourceHttpTest` in `src/test/java/.../calls/code/`, over
 `CodeTogetherCall` (the in-call tools' test call with a stand-in GitHub behind the real reader). Each runs on
-Galène and the mesh, except the two relay channels (board, code by link), whose relay needs mesh peers the test
+Galène and the mesh, except the relay channels (board, review notes, code by link), whose relay needs mesh peers the test
 store doesn't connect; their state and feeds are the same on both.
