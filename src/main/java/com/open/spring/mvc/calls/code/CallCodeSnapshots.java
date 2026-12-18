@@ -24,6 +24,9 @@ import com.open.spring.mvc.calls.kit.CallRelayPost;
 import com.open.spring.mvc.calls.lifecycle.CallEnded;
 import com.open.spring.mvc.calls.security.CallRoles;
 import com.open.spring.mvc.calls.sharing.CallSeats;
+import com.open.spring.mvc.github.GitHubException;
+import com.open.spring.mvc.github.GitHubPaths;
+import com.open.spring.mvc.github.GitHubRepoRef;
 import com.open.spring.mvc.person.Person;
 
 /**
@@ -34,9 +37,13 @@ import com.open.spring.mvc.person.Person;
 @Service
 public class CallCodeSnapshots {
 
-    /** One snapshot as the call pages read it. */
+    /**
+     * One snapshot as the call pages read it. first is the number of the text's first line (1 unless the code came
+     * from a GitHub link's window), line is a real line number, and source, when the code came by link, names the
+     * file at its pinned commit (Code by link's chip).
+     */
     public record Snapshot(String from, String role, String language, String title, int line, String text,
-            String sentAt) {
+            String sentAt, int first, Map<String, Object> source) {
     }
 
     /** The lines a TV shows around the sharer's line. */
@@ -44,6 +51,8 @@ public class CallCodeSnapshots {
     /** A TV line is cut here; the page wraps it with a hanging indent. */
     public static final int TV_LINE_CHARACTERS = 160;
     static final int TITLE_LENGTH = 80;
+    static final int MOST_LINE = 10_000_000;
+    private static final java.util.regex.Pattern SHA = java.util.regex.Pattern.compile("[0-9a-f]{40}");
 
     private final CallSeats seats;
     private final CallDirectory directory;
@@ -68,7 +77,8 @@ public class CallCodeSnapshots {
     }
 
     /**
-     * A post to the code channel: {language, title, line, text}. 400 invalid_body without text, 413
+     * A post to the code channel: {language, title, line, text}, and first and source for code shared by a GitHub
+     * link (a source that doesn't check out is dropped, so the code still shares as plain text). 400 invalid_body without text, 413
      * TOO_LARGE past calls.code.max-bytes. The new snapshot replaces the last, whoever shared it.
      */
     JsonNode accept(CallRelayPost post) {
@@ -82,10 +92,12 @@ public class CallCodeSnapshots {
         }
         String language = payload.path("language").asText("");
         String title = payload.path("title").asText("");
+        int first = Math.max(1, Math.min(MOST_LINE, payload.path("first").asInt(1)));
         Snapshot snapshot = new Snapshot(post.from(), roleOf(post.sender()),
                 language.length() > 32 ? language.substring(0, 32) : language,
                 title.length() > TITLE_LENGTH ? title.substring(0, TITLE_LENGTH) : title,
-                Math.max(1, payload.path("line").asInt(1)), text.asText(), clock.instant().toString());
+                Math.max(first, payload.path("line").asInt(first)), text.asText(), clock.instant().toString(), first,
+                sourceOf(payload.path("source")));
         String room = post.room().getRoomName();
         Snapshot before = byRoom.put(room, snapshot);
         if (before == null || !before.from().equals(snapshot.from()) || !before.language().equals(snapshot.language())
@@ -139,7 +151,8 @@ public class CallCodeSnapshots {
             return Optional.empty();
         }
         String[] all = snapshot.text().split("\n", -1);
-        int line = Math.min(Math.max(1, snapshot.line()), all.length);
+        // Positions in the text; first turns them into the file's real line numbers.
+        int line = Math.min(Math.max(1, snapshot.line() - snapshot.first() + 1), all.length);
         int first = Math.max(1, Math.min(line - TV_LINES / 2, all.length - TV_LINES + 1));
         int last = Math.min(all.length, first + TV_LINES - 1);
         List<String> lines = new ArrayList<>();
@@ -147,16 +160,67 @@ public class CallCodeSnapshots {
             String text = all[n - 1];
             lines.add(text.length() > TV_LINE_CHARACTERS ? text.substring(0, TV_LINE_CHARACTERS) : text);
         }
+        int offset = snapshot.first() - 1;
         Map<String, Object> tv = new LinkedHashMap<>();
         tv.put("lines", lines);
-        tv.put("first", first);
-        tv.put("line", line);
-        tv.put("total", all.length);
+        tv.put("first", first + offset);
+        tv.put("line", line + offset);
+        tv.put("total", all.length + offset);
         tv.put("language", snapshot.language());
         tv.put("title", snapshot.title());
         tv.put("role", snapshot.role());
         tv.put("sentAt", snapshot.sentAt());
+        if (snapshot.source() != null) {
+            // The TV's chip: the repo's name without its owner (an owner can be a person's login), never a link.
+            Map<String, Object> chip = new LinkedHashMap<>();
+            String repo = String.valueOf(snapshot.source().get("repo"));
+            chip.put("repo", repo.substring(repo.indexOf('/') + 1));
+            chip.put("path", snapshot.source().get("path"));
+            chip.put("startLine", snapshot.source().get("startLine"));
+            chip.put("endLine", snapshot.source().get("endLine"));
+            chip.put("sha", String.valueOf(snapshot.source().get("sha")).substring(0, 7));
+            tv.put("source", chip);
+        }
         return Optional.of(tv);
+    }
+
+    /**
+     * A GitHub link's file, checked part by part, with its permalink rebuilt from those parts; null when any part
+     * isn't one (the page's chip then just isn't drawn).
+     */
+    static Map<String, Object> sourceOf(JsonNode source) {
+        if (source == null || !source.isObject()) {
+            return null;
+        }
+        String repo = source.path("repo").asText("");
+        String path = source.path("path").asText("");
+        String sha = source.path("sha").asText("");
+        if (!GitHubRepoRef.isRepo(repo) || !SHA.matcher(sha).matches() || path.length() > 1024) {
+            return null;
+        }
+        try {
+            GitHubPaths.filePath(path);
+        } catch (GitHubException e) {
+            return null;
+        }
+        Integer start = lineOf(source.path("startLine"));
+        Integer end = start == null ? null : lineOf(source.path("endLine"));
+        if (end != null && end < start) {
+            end = start;
+        }
+        Map<String, Object> checked = new LinkedHashMap<>();
+        checked.put("repo", repo);
+        checked.put("path", path);
+        checked.put("sha", sha);
+        checked.put("startLine", start);
+        checked.put("endLine", end == null ? start : end);
+        checked.put("permalink", "https://github.com/" + repo + "/blob/" + sha + "/" + path
+                + (start == null ? "" : "#L" + start + (end != null && end > start ? "-L" + end : "")));
+        return checked;
+    }
+
+    private static Integer lineOf(JsonNode node) {
+        return node.isInt() && node.asInt() >= 1 && node.asInt() <= MOST_LINE ? node.asInt() : null;
     }
 
     @EventListener
