@@ -87,20 +87,25 @@ public class Runner {
 					"Java compiler unavailable. Make sure you're running a JDK."
 				);
 			}
+			// Students read the compiler's messages to fix their code, so keep them.
+			ByteArrayOutputStream messages = new ByteArrayOutputStream();
 			int result = compiler.run(
 					null,
-					null,
-					null,
+					messages,
+					messages,
 					"-d",
 					tempDir.toString(),
 					javaFile.toString()
 				);
 
 			if (result != 0) {
+				// Name the file as the student knows it (Main.java), not by its temp folder.
+				String errors = messages.toString(StandardCharsets.UTF_8)
+						.replace(tempDir.toString() + File.separator, "");
 				sendResponse(
 					exchange,
 					200,
-					jsonOutput("Compilation error (exit code " + result + ").")
+					jsonOutput("Compilation error:\n" + errors)
 				);
 
 				return;
@@ -305,11 +310,26 @@ public class Runner {
 
     private static String jsonOutput(String output) {
 
-        String escaped = output
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
+        StringBuilder escaped = new StringBuilder(output.length() + 16);
+
+        for (char c : output.toCharArray()) {
+            switch (c) {
+                case '\\' -> escaped.append("\\\\");
+                case '"' -> escaped.append("\\\"");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                // A stack trace indents each "at" line with a tab.
+                case '\t' -> escaped.append("\\t");
+                default -> {
+                    // JSON allows no other control character inside a string.
+                    if (c < 0x20) {
+                        escaped.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        escaped.append(c);
+                    }
+                }
+            }
+        }
 
         return "{\"output\":\"" + escaped + "\"}";
     }
