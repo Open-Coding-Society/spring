@@ -1,6 +1,7 @@
 package com.open.spring.mvc.github;
 
 import java.time.Instant;
+import java.util.function.Function;
 
 import org.springframework.http.HttpStatus;
 
@@ -70,6 +71,14 @@ public class GitHubException extends RuntimeException {
     /** The same refusal carrying the last copy the reader had of what was asked, and when GitHub sent it. */
     public GitHubException withLastCopy(Object copy, Instant copiedAt) {
         return copy == null ? this : new GitHubException(code, retryAfterSeconds, copy, copiedAt);
+    }
+
+    /**
+     * The same refusal with its last copy turned into what the route answers, so a page can keep showing it
+     * (GitHubExceptionHandler sends it as copy). Without a copy it is this refusal.
+     */
+    public GitHubException mapLastCopy(Function<Object, Object> view) {
+        return lastCopy == null ? this : new GitHubException(code, retryAfterSeconds, view.apply(lastCopy), asOf);
     }
 
     public Code getCode() {
