@@ -3,8 +3,11 @@ package com.open.spring.mvc.capstone.advice;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
@@ -17,13 +20,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.open.spring.mvc.calls.CallExceptionHandler;
 import com.open.spring.mvc.calls.CallTestStore;
+import com.open.spring.mvc.github.GitHubApi;
+import com.open.spring.mvc.github.GitHubBudget;
+import com.open.spring.mvc.github.GitHubCache;
+import com.open.spring.mvc.github.GitHubProperties;
+import com.open.spring.mvc.github.GitHubReader;
+import com.open.spring.mvc.github.GitHubStub;
 import com.open.spring.mvc.groups.ClassGroupMembershipService;
 import com.open.spring.mvc.groups.MentorAccess;
 import com.open.spring.mvc.person.Person;
 
 /**
- * Advice receipts over a CallTestStore's people and groups, the advice tables on real SQLite and a GitHub
- * stand-in that answers from fixtures/github-commit.json (or fails as told) and counts its calls.
+ * Advice receipts over a CallTestStore's people and groups, the advice tables on real SQLite and the server's one
+ * GitHubReader (its cache and hourly budget, without a token) in front of a GitHub stand-in on this machine that
+ * answers every repo's commits from fixtures/github-commit.json (or fails as told) and counts the reads.
  */
 final class AdviceFixture implements AutoCloseable {
 
@@ -40,24 +50,50 @@ final class AdviceFixture implements AutoCloseable {
         }
     }
 
-    /** GitHub as the tests want it: the fixture's commits, or a failure. */
-    static final class StubGitHub implements AdviceGitHub {
-        final List<String> asked = new ArrayList<>();
-        RuntimeException failure;
-        List<Commit> commits = fixtureCommits();
+    /**
+     * GitHub as the tests want it, behind the reader: any repo's commits are the fixture's, or the failure a test
+     * sets, answered the way GitHub answers it (Limited: 429 with its Retry-After; Unreachable: a 502; NotFound: 404).
+     */
+    static final class StubGitHub implements AutoCloseable {
+        private static final Pattern COMMITS = Pattern.compile("/repos/([^/]+/[^/?]+)/commits\\?.*");
+
+        /** The repos whose commits GitHub was asked for, one entry per request that reached it. */
+        final List<String> asked = new CopyOnWriteArrayList<>();
+        volatile RuntimeException failure;
+        final GitHubStub server = new GitHubStub();
+
+        StubGitHub() {
+            server.fallback(this::answer);
+        }
+
+        private GitHubStub.Answer answer(GitHubStub.Asked request) {
+            Matcher commits = COMMITS.matcher(request.target());
+            if (!commits.matches()) {
+                return GitHubStub.Answer.notFound();
+            }
+            asked.add(commits.group(1));
+            RuntimeException now = failure;
+            if (now instanceof AdviceGitHub.Limited limited) {
+                return new GitHubStub.Answer(429, Map.of("Retry-After", String.valueOf(limited.retryAfterSeconds())), null, false);
+            }
+            if (now instanceof AdviceGitHub.Unreachable) {
+                return new GitHubStub.Answer(502, Map.of(), "<html>Bad gateway</html>".getBytes(StandardCharsets.UTF_8), false);
+            }
+            if (now instanceof AdviceGitHub.NotFound) {
+                return GitHubStub.Answer.notFound();
+            }
+            return new GitHubStub.Answer(200, Map.of(), fixtureJson().getBytes(StandardCharsets.UTF_8), false);
+        }
 
         @Override
-        public List<Commit> latestCommits(String repo, int max) {
-            asked.add(repo);
-            if (failure != null) {
-                throw failure;
-            }
-            return commits.subList(0, Math.min(max, commits.size()));
+        public void close() {
+            server.close();
         }
     }
 
     final CallTestStore calls = new CallTestStore();
     final AdviceProperties properties = new AdviceProperties();
+    final GitHubProperties gitHubProperties = new GitHubProperties();
     final StubGitHub gitHub = new StubGitHub();
     final AdviceStore store;
     final AdviceService service;
@@ -81,8 +117,12 @@ final class AdviceFixture implements AutoCloseable {
         store = new AdviceStore(jdbc);
         MentorAccess mentors = new MentorAccess(calls.groups,
                 new ClassGroupMembershipService(calls.groups, calls.people, calls.courses));
-        service = new AdviceService(store, gitHub, new AdviceGitHubBudget(properties, calls.scheduler.clock), properties,
-                calls.groups, mentors, calls.scheduler.clock);
+        GitHubApi api = new GitHubApi(gitHub.server.baseUrl(), "");
+        GitHubReader reader = new GitHubReader(gitHubProperties, api,
+                new GitHubBudget(gitHubProperties, api.hasToken(), calls.scheduler.clock),
+                new GitHubCache(gitHubProperties, calls.scheduler.clock), calls.scheduler.clock);
+        service = new AdviceService(store, new GitHubCommitsClient(reader), properties, calls.groups, mentors,
+                calls.scheduler.clock);
         if (AnnotatedElementUtils.findMergedAnnotation(AdviceRefusals.class, RestControllerAdvice.class) == null) {
             throw new IllegalStateException("the test advice lost its annotation");
         }
@@ -101,12 +141,9 @@ final class AdviceFixture implements AutoCloseable {
         }
     }
 
-    static List<AdviceGitHub.Commit> fixtureCommits() {
-        return GitHubCommitsClient.parse(fixtureJson());
-    }
-
     @Override
     public void close() {
+        gitHub.close();
         dataSource.destroy();
     }
 }

@@ -6,47 +6,61 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.OutputStream;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import com.sun.net.httpserver.HttpServer;
+import com.open.spring.mvc.calls.ManualCallScheduler;
+import com.open.spring.mvc.github.GitHubApi;
+import com.open.spring.mvc.github.GitHubBudget;
+import com.open.spring.mvc.github.GitHubCache;
+import com.open.spring.mvc.github.GitHubProperties;
+import com.open.spring.mvc.github.GitHubReader;
+import com.open.spring.mvc.github.GitHubStub;
 
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
-
-/** The real GitHub client: only https://api.github.com, never a redirect, no token unless one is set. */
+/**
+ * Advice reads a repo's commits through the server's one GitHubReader (its cache, its budget and its rules:
+ * GitHub's API only, no redirect, the school's token only when set) and turns the reader's refusals into the
+ * ones advice answers with.
+ */
 class GitHubCommitsClientTest {
 
-    @Test
-    void itAsksOnlyGithubsApiForARepoOfTheStrictPattern() {
-        assertEquals(URI.create("https://api.github.com/repos/Open-Coding-Society/pages/commits?per_page=50"),
-                GitHubCommitsClient.commitsUri("Open-Coding-Society/pages", 50));
-        assertThrows(IllegalArgumentException.class, () -> GitHubCommitsClient.commitsUri("evil.example/../x", 50));
-        assertThrows(IllegalArgumentException.class, () -> GitHubCommitsClient.commitsUri("a/b?x=1", 50));
-        assertEquals(URI.create("https://api.github.com/repos/a/b/commits?per_page=100"),
-                GitHubCommitsClient.commitsUri("a/b", 500), "GitHub sends at most 100 a page");
+    private static final String COMMITS = "/repos/Open-Coding-Society/pages/commits?per_page=50";
+
+    private final ManualCallScheduler.TestClock clock = new ManualCallScheduler().clock;
+    private final GitHubProperties properties = new GitHubProperties();
+    private final GitHubStub gitHub = new GitHubStub();
+
+    @AfterEach
+    void stop() {
+        gitHub.close();
+    }
+
+    private GitHubCommitsClient client(String token) {
+        GitHubApi api = new GitHubApi(gitHub.baseUrl(), token);
+        return new GitHubCommitsClient(new GitHubReader(properties, api, new GitHubBudget(properties, api.hasToken(), clock),
+                new GitHubCache(properties, clock), clock));
+    }
+
+    private void answerCommits(String json) {
+        gitHub.answer(COMMITS, request -> new GitHubStub.Answer(200, Map.of(), json.getBytes(StandardCharsets.UTF_8), false));
     }
 
     @Test
-    void itNeverFollowsARedirect() {
-        assertEquals(HttpClient.Redirect.NEVER, new GitHubCommitsClient(new AdviceProperties()).redirects());
-    }
+    void itReadsTheLatestCommitsThroughTheReaderWithoutAToken() {
+        answerCommits(AdviceFixture.fixtureJson());
 
-    @Test
-    void itReadsGithubsListOfCommits() {
-        List<AdviceGitHub.Commit> commits = GitHubCommitsClient.parse(AdviceFixture.fixtureJson());
+        AdviceGitHub.Latest latest = client("").latestCommits("Open-Coding-Society/pages", 50);
 
-        assertEquals(3, commits.size());
-        AdviceGitHub.Commit first = commits.get(0);
+        assertEquals(1, gitHub.count(COMMITS));
+        assertNull(gitHub.asked.get(0).header("Authorization"));
+        assertFalse(latest.cached());
+        assertEquals(3, latest.commits().size());
+        AdviceGitHub.Commit first = latest.commits().get(0);
         assertEquals("12a552bd5bf05e26d90da19a14937ade91b99dbb", first.sha());
         assertEquals("Split the login form into two steps (advice #1)", first.message());
         assertEquals("https://github.com/Open-Coding-Society/pages/commit/12a552bd5bf05e26d90da19a14937ade91b99dbb", first.url());
@@ -55,53 +69,53 @@ class GitHubCommitsClientTest {
     }
 
     @Test
+    void aRepeatReadWithinCacheMinutesIsTheKeptCopy() {
+        answerCommits(AdviceFixture.fixtureJson());
+        GitHubCommitsClient client = client("");
+        client.latestCommits("Open-Coding-Society/pages", 50);
+
+        assertTrue(client.latestCommits("Open-Coding-Society/pages", 50).cached());
+        assertEquals(1, gitHub.count(COMMITS));
+    }
+
+    @Test
+    void aCommitWithoutAShaIsSkippedAndALinkOffGitHubIsDropped() {
+        answerCommits("[{\"sha\":\"not-a-sha\",\"commit\":{\"message\":\"advice #1\"}},"
+                + "{\"sha\":\"47abe7329204cf7e76fc8235f096b186be7e93c7\",\"html_url\":\"https://evil.example/x\","
+                + "\"commit\":{\"message\":\"Fix it (advice #1)\"},\"author\":{\"login\":\"callstudent2-gh\"}}]");
+
+        List<AdviceGitHub.Commit> commits = client("").latestCommits("Open-Coding-Society/pages", 50).commits();
+
+        assertEquals(1, commits.size());
+        assertNull(commits.get(0).url());
+        assertEquals("callstudent2-gh", commits.get(0).author());
+    }
+
+    @Test
+    void theReadersRefusalsBecomeAdvicesOwn() {
+        gitHub.answer(COMMITS, request -> new GitHubStub.Answer(429, Map.of("Retry-After", "900"), null, false));
+        assertEquals(900, assertThrows(AdviceGitHub.Limited.class,
+                () -> client("").latestCommits("Open-Coding-Society/pages", 50)).retryAfterSeconds());
+
+        gitHub.answer(COMMITS, request -> new GitHubStub.Answer(502, Map.of(), null, false));
+        assertThrows(AdviceGitHub.Unreachable.class, () -> client("").latestCommits("Open-Coding-Society/pages", 50));
+
+        gitHub.answer(COMMITS, 404, null);
+        assertThrows(AdviceGitHub.NotFound.class, () -> client("").latestCommits("Open-Coding-Society/pages", 50));
+
+        gitHub.answer("/repos/Open-Coding-Society/pages", 200, "repo-private.json");
+        assertThrows(AdviceGitHub.NotFound.class, () -> client("ghp_fixtureToken0123456789abcdefghijklmnop")
+                .latestCommits("Open-Coding-Society/pages", 50), "a private repo is no public repo of that name");
+
+        properties.setEnabled(false);
+        assertThrows(AdviceGitHub.Off.class, () -> client("").latestCommits("Open-Coding-Society/pages", 50));
+        properties.setEnabled(true);
+        assertThrows(AdviceGitHub.NotFound.class, () -> client("").latestCommits("not a repo", 50));
+    }
+
+    @Test
     void theCitationsInAMessageAreItsAdviceNumbers() {
         assertEquals(List.of(1L, 12L), AdviceService.citedAdvice("Split the form (advice #1), see Advice #12 and advice#12"));
         assertEquals(List.of(), AdviceService.citedAdvice("nothing about advise #3 or #4 here"));
-    }
-
-    @Test
-    void aTestSetupMayPointItAtAStubOnThisMachineAndNowhereElse() {
-        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-        AdviceProperties properties = new AdviceProperties();
-        assertEquals("https://api.github.com", properties.getGithubApi(), "GitHub itself unless a test setup says otherwise");
-        for (String allowed : List.of("https://api.github.com", "http://127.0.0.1:8650", "http://localhost:49152")) {
-            properties.setGithubApi(allowed);
-            assertTrue(validator.validate(properties).isEmpty(), allowed);
-        }
-        for (String refused : List.of("https://evil.example", "http://10.0.0.5:8080", "http://127.0.0.1", "https://api.github.com.evil.example",
-                "http://127.0.0.1:8650/x", "file:///etc/passwd", "")) {
-            properties.setGithubApi(refused);
-            assertFalse(validator.validate(properties).isEmpty(), refused);
-        }
-        assertEquals(URI.create("http://127.0.0.1:8650/repos/a/b/commits?per_page=50"),
-                GitHubCommitsClient.commitsUri("http://127.0.0.1:8650", "a/b", 50));
-    }
-
-    @Test
-    void itReadsTheFixtureFromAStubOnThisMachine() throws Exception {
-        HttpServer stub = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        AtomicReference<String> asked = new AtomicReference<>();
-        stub.createContext("/", exchange -> {
-            asked.set(exchange.getRequestURI().toString());
-            byte[] body = AdviceFixture.fixtureJson().getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-                out.write(body);
-            }
-        });
-        stub.start();
-        try {
-            AdviceProperties properties = new AdviceProperties();
-            properties.setGithubApi("http://127.0.0.1:" + stub.getAddress().getPort());
-            List<AdviceGitHub.Commit> commits = new GitHubCommitsClient(properties).latestCommits("Open-Coding-Society/pages", 50);
-
-            assertEquals("/repos/Open-Coding-Society/pages/commits?per_page=50", asked.get());
-            assertEquals(3, commits.size());
-            assertEquals("Split the login form into two steps (advice #1)", commits.get(0).message());
-        } finally {
-            stub.stop(0);
-        }
     }
 }

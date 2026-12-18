@@ -111,7 +111,7 @@ class AdviceHttpTest {
 
         write(post("/api/advice/refresh"), "callmentor", "{\"groupId\":12}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.cached").value(true)).andExpect(jsonPath("$.linked").value(0));
-        assertEquals(1, advice.gitHub.asked.size(), "within calls.advice.cache-minutes the repo is not asked again");
+        assertEquals(1, advice.gitHub.asked.size(), "within calls.github.cache-minutes the repo is not asked again");
         send(get("/api/advice").param("groupId", "12"), "callstudent3").andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.reason").value("NOT_ON_THE_TEAM"));
         send(get("/api/advice").param("groupId", "12"), "callteacher").andExpect(status().isOk());
@@ -145,6 +145,7 @@ class AdviceHttpTest {
         advice.gitHub.failure = new AdviceGitHub.Limited(900);
         write(post("/api/advice/refresh"), "callstudent1", "{\"groupId\":12}").andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.reason").value("GITHUB_LIMIT")).andExpect(header().string("Retry-After", "900"));
+        advice.calls.scheduler.clock.advance(Duration.ofSeconds(900)); // GitHub's Retry-After holds every read the server makes
         advice.gitHub.failure = new AdviceGitHub.Unreachable("timed out");
         write(post("/api/advice/refresh"), "callstudent1", "{\"groupId\":12}").andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.reason").value("GITHUB_UNREACHABLE")).andExpect(header().exists("Retry-After"));

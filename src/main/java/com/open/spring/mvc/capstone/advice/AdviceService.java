@@ -17,13 +17,14 @@ import org.springframework.stereotype.Service;
 
 import com.open.spring.mvc.calls.CallException;
 import com.open.spring.mvc.calls.security.CallRoles;
+import com.open.spring.mvc.github.GitHubRepoRef;
 import com.open.spring.mvc.groups.GroupsJpaRepository;
 import com.open.spring.mvc.groups.MentorAccess;
 import com.open.spring.mvc.person.Person;
 
 /**
  * Advice receipts: a mentor who opted in logs advice for a team they mentor, the team names its public
- * repo, and commits that cite "advice #id" (read from GitHub within the hourly budget) or that a team
+ * repo, and commits that cite "advice #id" (read through the server's GitHub reader) or that a team
  * member links by hand become the advice's receipts. Refusals are CallExceptions, answered as {"reason": ...}.
  */
 @Service
@@ -39,23 +40,21 @@ public class AdviceService {
 
     private final AdviceStore store;
     private final AdviceGitHub gitHub;
-    private final AdviceGitHubBudget budget;
     private final AdviceProperties properties;
     private final GroupsJpaRepository groups;
     private final MentorAccess mentors;
     private final Clock clock;
 
     @Autowired
-    public AdviceService(AdviceStore store, AdviceGitHub gitHub, AdviceGitHubBudget budget, AdviceProperties properties,
-            GroupsJpaRepository groups, MentorAccess mentors) {
-        this(store, gitHub, budget, properties, groups, mentors, Clock.systemUTC());
+    public AdviceService(AdviceStore store, AdviceGitHub gitHub, AdviceProperties properties, GroupsJpaRepository groups,
+            MentorAccess mentors) {
+        this(store, gitHub, properties, groups, mentors, Clock.systemUTC());
     }
 
-    public AdviceService(AdviceStore store, AdviceGitHub gitHub, AdviceGitHubBudget budget, AdviceProperties properties,
-            GroupsJpaRepository groups, MentorAccess mentors, Clock clock) {
+    public AdviceService(AdviceStore store, AdviceGitHub gitHub, AdviceProperties properties, GroupsJpaRepository groups,
+            MentorAccess mentors, Clock clock) {
         this.store = store;
         this.gitHub = gitHub;
-        this.budget = budget;
         this.properties = properties;
         this.groups = groups;
         this.mentors = mentors;
@@ -118,7 +117,7 @@ public class AdviceService {
             throw new CallException(HttpStatus.FORBIDDEN, "NOT_ON_THE_TEAM");
         }
         String clean = repo == null ? "" : repo.strip();
-        if (!GitHubCommitsClient.isRepo(clean)) {
+        if (!GitHubRepoRef.isRepo(clean)) {
             throw new CallException(HttpStatus.BAD_REQUEST, "BAD_REPO");
         }
         store.setRepo(team, clean, viewer.getUid(), clock.instant());
@@ -126,27 +125,27 @@ public class AdviceService {
     }
 
     /**
-     * POST /refresh {groupId}: reads the repo's latest commits (from the cache within calls.advice.cache-minutes,
-     * else from GitHub within the hourly budget) and links each that cites one of this team's advice.
+     * POST /refresh {groupId}: reads the repo's latest commits through the server's GitHub reader (its copy within
+     * calls.github.cache-minutes, else GitHub within the hourly budget) and links each that cites one of this
+     * team's advice.
      */
     public Map<String, Object> refresh(Person viewer, Long groupId) {
         long team = requireReader(viewer, groupId);
         String repo = store.repoOf(team).orElseThrow(() -> new CallException(HttpStatus.CONFLICT, "NO_REPO"));
-        List<AdviceGitHub.Commit> commits = budget.cached(repo).orElse(null);
-        boolean cached = commits != null;
-        if (!cached) {
-            try {
-                budget.take();
-                commits = gitHub.latestCommits(repo, properties.getMaxCommits());
-            } catch (AdviceGitHub.Limited e) {
-                throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "GITHUB_LIMIT", e.retryAfterSeconds());
-            } catch (AdviceGitHub.Unreachable e) {
-                throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "GITHUB_UNREACHABLE", UNREACHABLE_RETRY_SECONDS);
-            } catch (AdviceGitHub.NotFound e) {
-                throw new CallException(HttpStatus.NOT_FOUND, "REPO_NOT_FOUND");
-            }
-            budget.remember(repo, commits);
+        AdviceGitHub.Latest latest;
+        try {
+            latest = gitHub.latestCommits(repo, properties.getMaxCommits());
+        } catch (AdviceGitHub.Limited e) {
+            throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "GITHUB_LIMIT", e.retryAfterSeconds());
+        } catch (AdviceGitHub.Unreachable e) {
+            throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "GITHUB_UNREACHABLE", UNREACHABLE_RETRY_SECONDS);
+        } catch (AdviceGitHub.NotFound e) {
+            throw new CallException(HttpStatus.NOT_FOUND, "REPO_NOT_FOUND");
+        } catch (AdviceGitHub.Off e) {
+            throw new CallException(HttpStatus.NOT_FOUND, "GITHUB_OFF");
         }
+        List<AdviceGitHub.Commit> commits = latest.commits();
+        boolean cached = latest.cached();
         Map<Long, AdviceStore.Advice> teams = new LinkedHashMap<>();
         store.adviceFor(team).forEach(advice -> teams.put(advice.id(), advice));
         int linked = 0;
