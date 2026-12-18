@@ -7,11 +7,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
 import com.open.spring.mvc.calls.CallConnectionService;
+import com.open.spring.mvc.calls.CallExceptionHandler;
 import com.open.spring.mvc.calls.CallContextType;
 import com.open.spring.mvc.calls.CallParticipant;
 import com.open.spring.mvc.calls.CallRoomEntity;
 import com.open.spring.mvc.calls.CallTestStore;
+import com.open.spring.mvc.calls.CallsProperties;
 import com.open.spring.mvc.calls.lifecycle.CallEnded;
 import com.open.spring.mvc.calls.lifecycle.CallJoined;
 import com.open.spring.mvc.calls.lifecycle.CallLeft;
@@ -19,6 +31,8 @@ import com.open.spring.mvc.calls.lifecycle.CallStarted;
 import com.open.spring.mvc.capstone.advice.AdviceStore;
 import com.open.spring.mvc.capstone.advice.AdviceTableInitializer;
 import com.open.spring.mvc.capstone.andon.CapstoneTestTeams;
+import com.open.spring.mvc.github.GitHubExceptionHandler;
+import com.open.spring.mvc.github.GitHubPackage;
 import com.open.spring.mvc.github.GitHubTeamRepos;
 import com.open.spring.mvc.groups.ClassGroupMembershipService;
 import com.open.spring.mvc.groups.MentorAccess;
@@ -37,6 +51,7 @@ final class ShowcaseFixture implements AutoCloseable {
     final CallTestStore store;
     final FakeShowcaseGitHub github = new FakeShowcaseGitHub();
     final GitHubShowcaseProperties settings = new GitHubShowcaseProperties();
+    final CapstoneReadyProperties ready = new CapstoneReadyProperties();
     final AdviceStore advice;
     final GitHubTeamRepos repos;
     final GitHubShipWatcher watcher;
@@ -146,6 +161,34 @@ final class ShowcaseFixture implements AutoCloseable {
                 watcher.ended(ended);
             }
         }
+    }
+
+    /** The controllers over this school, answering refusals as Spring's two handlers do. */
+    MockMvc mvc() {
+        return MockMvcBuilders.standaloneSetup(
+                new GitHubReadyController(store.controller(), repos, github, ready, store.scheduler.clock))
+                .setControllerAdvice(new Refusals(new StaticListableBeanFactory(Map.of("callsProperties", store.properties))
+                        .getBeanProvider(CallsProperties.class)), new GitHubExceptionHandler())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
+                .build();
+    }
+
+    /**
+     * CallExceptionHandler as it answers for this package (GitHubPackage is in its basePackageClasses, which covers
+     * the packages under it). An inner class, so no component scan ever registers a second CallExceptionHandler.
+     */
+    @RestControllerAdvice(basePackageClasses = GitHubPackage.class)
+    class Refusals extends CallExceptionHandler {
+        Refusals(ObjectProvider<CallsProperties> properties) {
+            super(properties);
+        }
+    }
+
+    ResultActions send(MockMvc mvc, MockHttpServletRequestBuilder request, String uid) throws Exception {
+        if (uid != null) {
+            request.principal(CallTestStore.login(person(uid)));
+        }
+        return mvc.perform(request.header("Origin", CapstoneTestTeams.ORIGIN).header("X-Origin", "client"));
     }
 
     @Override
