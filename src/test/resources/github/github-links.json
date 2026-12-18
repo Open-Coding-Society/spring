@@ -466,6 +466,11 @@
       "expect": null
     },
     {
+      "name": "half of a character in a file name",
+      "link": "https://github.com/ocs-demo/comm-and-cap/blob/main/src/Log\ud800in.java",
+      "expect": null
+    },
+    {
       "name": "a project's GitHub Pages site",
       "link": "https://ocs-demo.github.io/comm-and-cap/",
       "expect": {

@@ -58,7 +58,10 @@ public final class GitHubPaths {
         return String.join("/", encoded);
     }
 
-    /** One name of a path: not empty, not . or .., no slash, backslash or control character. */
+    /**
+     * One name of a path: not empty, not . or .., no slash, backslash or control character, and no half of a
+     * character (a lone surrogate, which encodeURIComponent refuses and UTF-8 can't hold).
+     */
     static boolean isFileName(String name) {
         if (name == null || name.isEmpty() || name.length() > MAX_NAME || name.equals(".") || name.equals("..")) {
             return false;
@@ -66,6 +69,11 @@ public final class GitHubPaths {
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
             if (c < 0x20 || c == 0x7F || c == '/' || c == '\\') {
+                return false;
+            }
+            if (Character.isHighSurrogate(c) && i + 1 < name.length() && Character.isLowSurrogate(name.charAt(i + 1))) {
+                i++;
+            } else if (Character.isSurrogate(c)) {
                 return false;
             }
         }
