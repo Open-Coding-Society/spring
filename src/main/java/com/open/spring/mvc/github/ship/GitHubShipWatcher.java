@@ -158,20 +158,21 @@ public class GitHubShipWatcher {
         }
     }
 
-    /** What the team's own TV shows: the latest banner ({seq, holdSeconds, banner}), once there is one. */
+    /**
+     * What the team's own TV shows while the call is watched: the latest banner ({seq, holdSeconds, banner}), banner
+     * null until the first moment. A TV plays only a seq it didn't see when it loaded, so it needs seq 0 before the
+     * first moment to play that one.
+     */
     public Optional<Map<String, Object>> bannerOf(String room) {
         Watch watch = watches.get(room);
         if (watch == null) {
             return Optional.empty();
         }
         synchronized (watch) {
-            if (watch.banner == null) {
-                return Optional.empty();
-            }
             Map<String, Object> banner = new LinkedHashMap<>();
             banner.put("seq", watch.seq);
             banner.put("holdSeconds", settings.getShipHoldSeconds());
-            banner.put("banner", watch.banner.view());
+            banner.put("banner", watch.banner == null ? null : watch.banner.view());
             return Optional.of(banner);
         }
     }

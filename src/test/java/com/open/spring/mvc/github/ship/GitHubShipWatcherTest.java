@@ -2,6 +2,7 @@ package com.open.spring.mvc.github.ship;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -308,6 +309,24 @@ class GitHubShipWatcherTest {
         school.advance(Duration.ofMinutes(1));
         school.watcher.tick();
         assertFalse(school.watcher.isWatching(room.getRoomName()), "a private repo is never watched");
+    }
+
+    @Test
+    void theTeamsTvGetsTheSectionFromTheStartOfTheWatchSoItPlaysTheFirstMoment() {
+        school = new ShowcaseFixture();
+        CallRoomEntity room = liveTeamCall(school);
+        GitHubShipFeedSection feed = new GitHubShipFeedSection(school.watcher, school.school.teams);
+        school.watcher.tick();
+        Map<?, ?> before = (Map<?, ?>) feed.feedFor(room, school.now(), false).orElseThrow();
+        assertEquals(0, before.get("seq"), "a TV that loads before any moment sees seq 0");
+        assertNull(before.get("banner"), "and no banner yet");
+
+        school.advance(Duration.ofSeconds(30));
+        school.github.pulls.add(FakeShowcaseGitHub.merged(42, "Split the login form", school.now()));
+        school.watcher.tick();
+        Map<?, ?> after = (Map<?, ?>) feed.feedFor(room, school.now(), false).orElseThrow();
+        assertEquals(1, after.get("seq"), "so the first merge is a seq it hasn't seen, and it plays");
+        assertEquals("merge", ((Map<?, ?>) after.get("banner")).get("kind"));
     }
 
     @Test

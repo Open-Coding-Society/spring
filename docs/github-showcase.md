@@ -50,7 +50,9 @@ request's title is cut at 72 characters with an ellipsis.
   per banner, so a page shows each banner once; the minutes' "Shipped during this call" reads `events`.
 - **TV feed** section `ship` (`GitHubShipFeedSection`), through the existing device feed (the display key, that
   room only):
-  - the team's own call TV gets `{seq, holdSeconds, banner}`, to play the banner at room scale;
+  - the team's own call TV gets `{seq, holdSeconds, banner}` while the call is watched, to play the banner at room
+    scale; `banner` is null until the first moment, and a TV plays only a `seq` it didn't see when it loaded, so
+    the first moment plays too;
   - a classroom TV (a `COURSE` room) gets `{rowSeconds, teams: [{team, number, title, at}]}`: the teams of that
     class whose merge showed in the last `calls.github.ship-row-seconds`, for the SHIPPED flap on the team's row
     of the pulse board. A push or checks never reaches a classroom TV.
