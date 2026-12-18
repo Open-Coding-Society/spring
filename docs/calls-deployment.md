@@ -251,11 +251,18 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `mentor-hours.min-minutes` | `5` | The fewest minutes a mentor must be in a call while a teacher is connected for the call to count as a mentor hour (a pending row a teacher approves on `/calls/mentor-hours/`) ([mentor-hours.md](mentor-hours.md)). |
 | `calls.mentors.visit-minutes` | `20` | How long a help-line Visit lets a mentor into the team's call. The teacher rule still holds: the mentor waits in the lobby until a teacher is in ([help-line.md](help-line.md)). |
 | `calls.mentors.max-visits` | `1` | Visits one mentor may have open at once; more is 409 `TOO_MANY_VISITS`. |
-| `calls.advice.github-token` | blank | Held: a token would need a GitHub account for the server. Sent only when set, never logged ([advice-receipts.md](advice-receipts.md)). |
-| `calls.advice.github-per-hour` | `50` | Uncached GitHub requests the whole server may make in any hour (GitHub allows 60 without a token). The next refresh is 503 `GITHUB_LIMIT` with `Retry-After`. |
-| `calls.advice.cache-minutes` | `10` | How long a repo's commits are kept before a refresh asks GitHub again. |
-| `calls.advice.max-commits` | `50` | The latest commits one refresh reads (at most 100). |
-| `calls.advice.github-api` | `https://api.github.com` | Where commits are read. A test setup may name a stub on this machine (`http://127.0.0.1:<port>`); any other value stops Spring at startup. |
+| `calls.advice.max-commits` | `50` | The latest commits one advice refresh reads (at most 100) ([advice-receipts.md](advice-receipts.md)). |
+| `calls.github.enabled` | `true` | One switch for every GitHub feature ([github.md](github.md)). Off: Spring asks GitHub nothing, pages hide their GitHub parts and GitHub routes answer 404 `GITHUB_OFF`. |
+| `calls.github.cache-minutes` | `10` | How long an answer from GitHub is used before GitHub is asked again, with its ETag. Answers stay in Spring's memory only. |
+| `calls.github.immutable-hours` | `24` | How long a commit or a file read at a whole sha is kept. |
+| `calls.github.cache-entries` | `2000` | The most answers kept; the least recently used go first. A restart forgets them all. |
+| `calls.github.max-answer-kb` | `1024` | The biggest answer read; a bigger one is 502 `GITHUB_TOO_LARGE`. |
+| `calls.github.per-hour-without-token` | `50` | Requests the whole server makes to GitHub in any hour without a token (GitHub allows 60). The next read is 503 `GITHUB_BUSY` with `Retry-After`. |
+| `calls.github.floor` | `5` | Requests GitHub must have left for a read a person is waiting for. |
+| `calls.github.background-floor` | `300` | Requests GitHub must have left for a background read, so people asking and AI grading keep room. |
+| `calls.github.background-without-token` | `false` | Lets background reads (live ship moments) run without a token, from the same 50. |
+| `github.api.token` (`GITHUB_API_TOKEN`) | blank | Optional: `GITHUB_API_TOKEN` (already used by AI grading) raises the limit from 50 to 5,000 requests an hour and turns on live ship moments. A fine-grained token with no repository permissions is enough. Sent only in the `Authorization` header, never logged or shown to a page; a token GitHub refuses makes every GitHub read answer `GITHUB_UNREACHABLE` until it is replaced. |
+| `github.api.base-url` (`GITHUB_API_BASE_URL`) | `https://api.github.com` | Where GitHub is read. A test setup may name a stand-in on this machine (`http://127.0.0.1:<port>` or `http://localhost:<port>`); any other address turns calls' GitHub reads off (AI grading still uses it). |
 | `matching.mentor-capacity` | `2` | The most teams match night gives one mentor ([match-night.md](match-night.md)). |
 | `matching.max-ranked` | `10` | The most teams or mentors one sheet may rank; more is 400 `TOO_MANY_RANKED`. |
 | `capstone.andon.wall-refresh-seconds` | `15` | How often the team pulse wall and a team room's Pulse read the lights again (5-300). `GET /api/andon` hands it to the page as `refreshSeconds` ([andon.md](andon.md)). |
@@ -275,6 +282,11 @@ defaults in their fields; like the broadcasts keys they must not be added to `ap
 speaker is never anyone's account and never a moderator, and a door code is hashed, scoped to its rooms, expires and
 can be revoked; both need the moderator to tick that media releases are on file (400 `RELEASES_REQUIRED`).
 Mort hasn't decided either feature, so both switches stay off until a school turns them on.
+
+The `calls.github.*` keys bind to `GitHubProperties`, with the defaults in its fields; like the broadcasts keys
+they must not be added to `application.properties`. Calls and the capstone tools read only public repos, through
+Spring and never from a browser, and need no token: without one the whole server stays within 50 requests an
+hour and live ship moments stay off. See [github.md](github.md).
 
 A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
 the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is

@@ -21,6 +21,7 @@ import com.open.spring.mvc.capstone.advice.AdvicePackage;
 import com.open.spring.mvc.capstone.andon.AndonPackage;
 import com.open.spring.mvc.capstone.handoff.TeamHandoffPackage;
 import com.open.spring.mvc.capstone.matching.MatchingPackage;
+import com.open.spring.mvc.github.GitHubPackage;
 
 /**
  * Every /api/calls refusal as {"reason": ...}, so the call page reads one field. It runs before the
@@ -31,7 +32,7 @@ import com.open.spring.mvc.capstone.matching.MatchingPackage;
  * JSON parser would refuse.
  */
 @RestControllerAdvice(basePackageClasses = { CallsPackage.class, AdvicePackage.class, MatchingPackage.class,
-        AndonPackage.class, TeamHandoffPackage.class })
+        AndonPackage.class, TeamHandoffPackage.class, GitHubPackage.class })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class CallExceptionHandler {
 

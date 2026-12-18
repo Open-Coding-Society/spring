@@ -220,6 +220,10 @@ GROQ_API_KEY=your-groq-key-here
 
 # Keys/Tokens (required only for the corresponding features)
 # GitHub Reference Points
+# GITHUB_API_TOKEN is optional for calls and capstone: without it their GitHub features read public repos
+# within 50 requests an hour for the whole server; with it 5,000, and live ship moments turn on
+# (docs/github.md). Replace the placeholder or delete the line: GitHub refuses a wrong token, and every
+# GitHub read then answers GITHUB_UNREACHABLE.
 GITHUB_API_TOKEN=your-github-token-here
 GIST_TOKEN=your-github-gist-token-here
 GIST_TOKEN_ENCRYPTION_KEY=your-encryption-token
@@ -286,17 +290,25 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # mentor-hours.min-minutes=5
 # calls.mentors.visit-minutes=20
 # calls.mentors.max-visits=1
-# calls.advice.github-token=
-# calls.advice.github-per-hour=50
-# calls.advice.cache-minutes=10
 # calls.advice.max-commits=50
-# calls.advice.github-api=https://api.github.com
 # matching.mentor-capacity=2
 # matching.max-ranked=10
 # Capstone team pulse (docs/andon.md, docs/team-handoff.md). Its own bean, not CallsProperties:
 # set one only to change it.
 # capstone.andon.wall-refresh-seconds=15
 # capstone.andon.history-days=120
+# GitHub for calls and capstone (docs/github.md): one reader, one memory copy and one hourly budget for
+# every GitHub feature. Its own bean, not CallsProperties: set one only to change it. The token and the
+# address are GITHUB_API_TOKEN and GITHUB_API_BASE_URL (github.api.token and github.api.base-url).
+# calls.github.enabled=true
+# calls.github.cache-minutes=10
+# calls.github.immutable-hours=24
+# calls.github.cache-entries=2000
+# calls.github.max-answer-kb=1024
+# calls.github.per-hour-without-token=50
+# calls.github.floor=5
+# calls.github.background-floor=300
+# calls.github.background-without-token=false
 ```
 
 ### Personal AI keys and grading

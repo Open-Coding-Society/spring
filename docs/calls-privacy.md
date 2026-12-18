@@ -44,9 +44,9 @@ Each entry in `entries`:
 | `setting`, `default` | the Spring setting that turns it on or sets how long it stays, and its default out of the box (`false` means off until a school turns it on) |
 
 `outsideServices` is a list (`name`, `what`, `when`, `sent`, and `setting` with `default` when one controls
-it), so a new service is one more item. Today it names YouTube (the video on the TV), GitHub (advice
-receipts read a team's public commits from Spring) and the STUN servers a mesh call's browsers use
-(`calls.mesh.ice-urls`, Google's out of the box).
+it), so a new service is one more item. Today it names YouTube (the video on the TV), GitHub (Spring
+reads a capstone team's public repo for advice receipts, the team room and the GitHub tools in calls)
+and the STUN servers a mesh call's browsers use (`calls.mesh.ice-urls`, Google's out of the box).
 
 ## `stores`
 

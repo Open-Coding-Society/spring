@@ -151,6 +151,7 @@
     "/api/face/faces": { "GET": "staff" },
     "/api/face/register/public": { "POST": "staff" },
     "/api/gist-connection": { "GET": "signed_in", "PUT": "signed_in", "DELETE": "signed_in" },
+    "/api/github/repo/{}": { "GET": "member" },
     "/api/grades/create-gist": { "POST": "signed_in" },
     "/api/grades/{}": { "PUT": "staff", "DELETE": "staff" },
     "/api/grades/{}/submit": { "POST": "staff" },
