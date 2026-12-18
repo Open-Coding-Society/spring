@@ -33,6 +33,8 @@ public class CallReviews {
 
     static final int MOST_NOTES = 20;
     static final int MOST_CHARACTERS = 280;
+    // The review section's budget in the room's state, well under CallReviewSections' maxBytes and the envelope's 16 KB.
+    static final int MOST_BYTES = 6144;
     private static final Pattern NEW_LINE = Pattern.compile("R([1-9][0-9]{0,6})");
     private static final String SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/";
 
@@ -85,7 +87,7 @@ public class CallReviews {
             Kept current = before == null || !before.url().equals(pull.url()) ? new Kept(pull.url(), List.of(), 1) : before;
             List<Note> notes = new ArrayList<>(current.notes());
             notes.add(new Note(current.next(), path, line, words, role));
-            while (notes.size() > MOST_NOTES) {
+            while (notes.size() > MOST_NOTES || (notes.size() > 1 && bytesOf(new Notes(current.url(), notes)) > MOST_BYTES)) {
                 notes.remove(0);
             }
             return new Kept(current.url(), List.copyOf(notes), current.next() + 1);
@@ -94,6 +96,16 @@ public class CallReviews {
         directory.publish(room.getRoomName());
         chat.post(room, post.sender(), "[[review|" + permalink(pull.permalinkBase(), path, lineNumber) + "]] " + words);
         return json.valueToTree(note);
+    }
+
+    // A section's size as the room's state sends it. Long notes in a many-byte script fill MOST_BYTES before
+    // MOST_NOTES; the oldest go first, and each is still in the chat.
+    private int bytesOf(Notes notes) {
+        try {
+            return json.writeValueAsBytes(notes).length;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("review notes could not be written as JSON", e);
+        }
     }
 
     /** The room's review section: this walkthrough's latest notes, oldest first. */

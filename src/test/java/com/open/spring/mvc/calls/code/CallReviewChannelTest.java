@@ -120,6 +120,24 @@ class CallReviewChannelTest {
     }
 
     @Test
+    void longNotesKeepTheNewestThatFitSoTheSectionStaysInTheRoomsState() throws Exception {
+        setUp();
+        walk(call.ada);
+        String long4ByteWords = "\uD83D\uDE80".repeat(CallReviews.MOST_CHARACTERS);
+        for (int i = 0; i < CallReviews.MOST_NOTES; i++) {
+            note(call.teacher, "{\"path\":\"src/planner/WeekView.java\",\"line\":\"R1\",\"text\":\"" + i + " " + long4ByteWords + "\"}")
+                    .andExpect(status().isNoContent());
+        }
+        List<Map<String, Object>> notes = notes();
+        assertFalse(notes.isEmpty(), "the section is still in the room's state");
+        assertTrue(((String) notes.get(notes.size() - 1).get("text")).startsWith((CallReviews.MOST_NOTES - 1) + " "), "the newest note stays");
+        Object section = call.store.directory.current(call.roomName()).get("review");
+        int size = new ObjectMapper().writeValueAsBytes(section).length;
+        assertTrue(size <= CallReviews.MOST_BYTES, "the review section is " + size + " bytes");
+        assertEquals(CallReviews.MOST_NOTES, chat.size(), "every note still went to the chat");
+    }
+
+    @Test
     void aPathIsEncodedInTheLinkSoItCanNeverEndTheMarker() {
         assertEquals(BASE + "/docs/my%20notes%7Cv2%5D.md#L4", CallReviews.permalink(BASE, "docs/my notes|v2].md", 4));
         assertEquals(BASE + "/src/%C3%A9t%C3%A9/A.java#L1", CallReviews.permalink(BASE, "src/été/A.java", 1));

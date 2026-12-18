@@ -66,8 +66,9 @@ Without a walkthrough it's 409 `WALK_NOT_RUNNING`; any other note is 400 `invali
   path is percent-encoded, so a `|` or `]` in it can't end the marker. Messages' marker fields follow a `|`, so the
   line is `[[review|...]]` rather than the spec's `[[review ...]]`. Messages draws it with the pages'
   `call-review-line.js`. A chat that can't be written only loses the line; the note's text is never logged.
-- Room state `review`: `{url, notes: [{id, path, line, text, role}]}`, the walkthrough's latest 20 notes, with the
-  author's role and never a name, so every laptop marks the line. It empties when another pull request is walked
+- Room state `review`: `{url, notes: [{id, path, line, text, role}]}`, the walkthrough's latest 20 notes, or fewer
+  when long notes would pass 6 KB (the oldest go first; each is still in the chat), with the author's role and never
+  a name, so every laptop marks the line. It empties when another pull request is walked
   through or the call ends. The TV never gets notes.
 
 ## Our site on the TV
