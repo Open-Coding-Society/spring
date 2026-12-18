@@ -188,6 +188,20 @@ class GitHubReaderTest {
     }
 
     @Test
+    void anAnswerSaysWhetherItIsTheCopyKeptFromAnEarlierRead() {
+        stub.answer(REPO, request -> request.header("If-None-Match") == null
+                ? new GitHubStub.Answer(200, GitHubStub.pairs("ETag", "W/\"abc\""), GitHubStub.fixture("repo.json"), false)
+                : new GitHubStub.Answer(304, GitHubStub.pairs("ETag", "W/\"abc\""), null, false));
+        GitHubReader reader = reader("");
+
+        assertFalse(reader.repo(TEAM, Priority.ASKED).cached(), "read from GitHub");
+        assertTrue(reader.repo(TEAM, Priority.ASKED).cached(), "within cache-minutes, nothing was asked");
+        clock.advance(Duration.ofMinutes(11));
+        assertFalse(reader.repo(TEAM, Priority.ASKED).cached(), "GitHub was asked, and confirmed the copy with a 304");
+        assertEquals(2, stub.count(REPO));
+    }
+
+    @Test
     void aCommitOrFileAtAWholeShaIsKeptForImmutableHoursAndABranchOnlyForCacheMinutes() {
         stub.answer(REPO + "/commits/" + SHA, 200, "commit.json");
         stub.answer(REPO + "/commits/main", 200, "commit.json");

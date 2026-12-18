@@ -143,7 +143,7 @@ public class GitHubReader {
             return get(repo.path() + "/readme", false, priority, Boolean.FALSE, node -> Boolean.TRUE);
         } catch (GitHubException e) {
             if (e.getCode() == GitHubException.Code.TOO_LARGE) {
-                return new GitHubAnswer<>(Boolean.TRUE, clock.instant());
+                return new GitHubAnswer<>(Boolean.TRUE, clock.instant(), false);
             }
             throw e;
         }
@@ -177,7 +177,7 @@ public class GitHubReader {
         }
         Optional<GitHubCache.Entry> fresh = cache.fresh(address);
         if (fresh.isPresent()) {
-            return answer(fresh.get());
+            return answer(fresh.get(), true);
         }
         Optional<GitHubCache.Entry> kept = cache.any(address);
         try {
@@ -193,12 +193,12 @@ public class GitHubReader {
             throw withCopy(budget.busy(), kept);
         }
         if (status == 304 && kept.isPresent()) {
-            return answer(cache.confirm(address).orElse(kept.get()));
+            return answer(cache.confirm(address).orElse(kept.get()), false);
         }
         if (status == 200) {
             T value = parse.apply(json(body, kept));
             cache.put(address, response.headers().firstValue("etag").orElse(null), value, immutable, body.length);
-            return new GitHubAnswer<>(value, clock.instant());
+            return new GitHubAnswer<>(value, clock.instant(), false);
         }
         if (status == 401) {
             if (warnedAboutToken.compareAndSet(false, true)) {
@@ -208,7 +208,7 @@ public class GitHubReader {
         }
         if (status == 404 && whenMissing != null) {
             cache.put(address, null, whenMissing, immutable, 0);
-            return new GitHubAnswer<>(whenMissing, clock.instant());
+            return new GitHubAnswer<>(whenMissing, clock.instant(), false);
         }
         if (status >= 300 && status < 500) {
             // Not there (404, 410, 451), moved (a renamed repo's 301, never followed) or refused: GitHub doesn't have it here.
@@ -267,10 +267,10 @@ public class GitHubReader {
         }
     }
 
-    private static <T> GitHubAnswer<T> answer(GitHubCache.Entry entry) {
+    private static <T> GitHubAnswer<T> answer(GitHubCache.Entry entry, boolean cached) {
         @SuppressWarnings("unchecked")
         T value = (T) entry.value();
-        return new GitHubAnswer<>(value, entry.asOf());
+        return new GitHubAnswer<>(value, entry.asOf(), cached);
     }
 
     private static GitHubException withCopy(GitHubException refusal, Optional<GitHubCache.Entry> kept) {
