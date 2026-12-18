@@ -52,9 +52,12 @@ final class ShowcaseFixture implements AutoCloseable {
     final FakeShowcaseGitHub github = new FakeShowcaseGitHub();
     final GitHubShowcaseProperties settings = new GitHubShowcaseProperties();
     final CapstoneReadyProperties ready = new CapstoneReadyProperties();
+    final CapstoneTimelapseProperties timelapse = new CapstoneTimelapseProperties();
     final AdviceStore advice;
     final GitHubTeamRepos repos;
     final GitHubShipWatcher watcher;
+    final GitHubTimelapseScreens screens = new GitHubTimelapseScreens();
+    final GitHubTimelapseService timelapses;
     private final Map<String, String> connections = new HashMap<>();
     private int delivered;
 
@@ -77,6 +80,8 @@ final class ShowcaseFixture implements AutoCloseable {
                 new MentorAccess(store.groups, new ClassGroupMembershipService(store.groups, store.people, store.courses)));
         github.now = store.scheduler.clock.instant();
         watcher = new GitHubShipWatcher(github, repos, school.teams, store.directory, store.presence, settings,
+                store.scheduler.clock);
+        timelapses = new GitHubTimelapseService(github, repos, school.teams, screens, settings, timelapse, store.properties,
                 store.scheduler.clock);
     }
 
@@ -166,7 +171,8 @@ final class ShowcaseFixture implements AutoCloseable {
     /** The controllers over this school, answering refusals as Spring's two handlers do. */
     MockMvc mvc() {
         return MockMvcBuilders.standaloneSetup(
-                new GitHubReadyController(store.controller(), repos, github, ready, store.scheduler.clock))
+                new GitHubReadyController(store.controller(), repos, github, ready, store.scheduler.clock),
+                new GitHubTimelapseController(store.controller(), repos, timelapses, screens))
                 .setControllerAdvice(new Refusals(new StaticListableBeanFactory(Map.of("callsProperties", store.properties))
                         .getBeanProvider(CallsProperties.class)), new GitHubExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
@@ -194,6 +200,7 @@ final class ShowcaseFixture implements AutoCloseable {
     @Override
     public void close() {
         watcher.stop();
+        timelapses.stop();
         school.close();
     }
 }
