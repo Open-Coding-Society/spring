@@ -1,0 +1,139 @@
+### Code together: code by link, pull request walkthroughs, the team's site and board on the TV, pair mode
+
+This file exercises the routes in docs/code-together.md: reading a linked GitHub file and a pull request for a
+call, moving a walkthrough, showing a site on the room TV, and pair mode. The board on the TV goes through the
+relay (`POST /api/calls/relay` with channel `board`), so it isn't repeated here.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords in this file.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin`,
+`X-Origin: client` and, for a write, `Content-Type: application/json`. Every route answers only someone in the
+call: join it from the call page first (`/calls/?group=<id>`), signed in as the same person. Set `teamGroupId`
+to a group you belong to. GitHub reads need `calls.github.enabled` (on by default) and a public repo.
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+@fileLink = https://github.com/ocs-demo/comm-and-cap/blob/main/src/Login.java#L10-L40
+@pullLink = https://github.com/ocs-demo/comm-and-cap/pull/7
+
+### 1. Sign in
+
+# @name loginCode
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Open the team's call -> 200 with the room
+
+# @name openTeam
+POST {{baseUrl}}/api/calls
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contextType": "GROUP",
+  "contextKey": "{{teamGroupId}}"
+}
+
+### 3. Code by link -> 200 {repo, ref, sha, path, startLine, endLine, firstLine, lines, totalLines, language, permalink}
+# The ref is pinned to its commit's sha. 422 GITHUB_FILE_TOO_BIG or GITHUB_FILE_BINARY; 403 GITHUB_REPO_PRIVATE;
+# 404 GITHUB_NOT_FOUND; 400 GITHUB_LINK_NOT_ALLOWED for anything but a file link; 429 SLOW_DOWN past
+# calls.github.person-per-minute.
+
+GET {{baseUrl}}/api/github/file?call={{openTeam.response.body.id}}&url={{fileLink}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. A pull request -> 200 {url, repo, number, title, state, draft, merged, base, head, headSha, checks, files, moreFiles, permalinkBase}
+# At most calls.github.pr-max-files files; a patch past calls.github.patch-max-kb is cut and marked truncated.
+# No author login.
+
+GET {{baseUrl}}/api/github/pull?call={{openTeam.response.body.id}}&url={{pullLink}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. Present it -> 200 the walk section {url, number, presenter, role, file, hunk, line, seq, headSha}
+# The first sender presents; then the presenter or a moderator (who takes over). 403 NOT_PRESENTER; 429 SLOW_DOWN
+# faster than calls.walk.min-interval-ms. line is R<n> (the new side) or L<n> (the old side).
+
+PUT {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/walk
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "url": "{{pullLink}}",
+  "file": "src/planner/Planner.java",
+  "hunk": 0,
+  "line": "R11"
+}
+
+### 6. End the walkthrough -> 204
+
+DELETE {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/walk
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 7. Show a site on the room TV -> 200 the site section {url, host, startedBy, by, seq, start, loadSeconds}
+# Moderators, the presenter on stage, and students when calls.sites.students. 400 SITE_NOT_ALLOWED for a host
+# SiteRules doesn't allow; 404 SITE_OFF while calls.sites.enabled is off.
+
+PUT {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/site
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "url": "https://ocs-demo.github.io/comm-and-cap/"
+}
+
+### 8. The remote: a path on the same host -> 200 (also {"action": "reload"} and {"action": "home"})
+
+PUT {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/site
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "path": "/comm-and-cap/planner/"
+}
+
+### 9. Stop the site -> 204
+
+DELETE {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/site
+Origin: {{pageOrigin}}
+X-Origin: client
+
+### 10. Start pair mode -> 200 the pair section {order, minutes, turnStartedAt, turnEndsAt, driver, paused, remainingMs, mentorCanDrive, seq}
+# 409 PAIR_NEEDS_TWO with fewer than two team members in the call. Then {"action": "next" | "pause" | "resume"}.
+
+PUT {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/pair
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "action": "start",
+  "mentorCanDrive": false
+}
+
+### 11. End pair mode -> 204
+
+DELETE {{baseUrl}}/api/calls/{{openTeam.response.body.id}}/pair
+Origin: {{pageOrigin}}
+X-Origin: client
