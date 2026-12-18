@@ -26,7 +26,7 @@ import com.open.spring.mvc.github.GitHubException;
 
 /**
  * Ship moments: while a team's call has someone in it and the team saved a public repo, the watcher reads the
- * default branch's commits, the recently closed pull requests and (when the head moved) its checks, all at
+ * default branch's commits, the recently closed pull requests and its head's checks, all at
  * BACKGROUND priority, and turns what is new since the call started into a moment: a merge, a push, or checks
  * that flipped. One banner at most every 20 seconds per call, a burst merged into one. The same on Galène and on
  * the mesh, since both publish the same lifecycle events.
@@ -137,12 +137,11 @@ class GitHubShipWatcherTest {
         school.watcher.tick();
         assertEquals(2, state(room).get("seq"));
         assertEquals("checks", banner(state(room)).get("kind"));
-        assertEquals("passing", banner(state(room)).get("state"), "pending checks were asked again until they settled");
+        assertEquals("passing", banner(state(room)).get("state"), "pending checks that settle are a flip");
 
         school.advance(Duration.ofMinutes(1));
         school.watcher.tick();
         assertEquals(2, state(room).get("seq"), "nothing new, nothing shown");
-        assertEquals(2, school.github.count("checks:a2"), "settled checks on an unmoved head aren't asked for again");
 
         school.advance(Duration.ofMinutes(1));
         school.github.push("a3", "Break the build", school.now());
@@ -154,6 +153,29 @@ class GitHubShipWatcherTest {
         assertEquals("failing", banner(state).get("state"));
         assertEquals(List.of("checks", "push", "checks", "push"),
                 events(state).stream().map(event -> event.get("kind")).toList(), "every moment is kept, newest first");
+    }
+
+    @Test
+    void checksThatTurnOnTheSameCommitShowToo() {
+        school = new ShowcaseFixture();
+        school.github.push("b1", "Start", school.now().minus(Duration.ofDays(1)));
+        school.github.checks.put("b1", FakeShowcaseGitHub.checks("success"));
+        CallRoomEntity room = liveTeamCall(school);
+        school.watcher.tick();
+        assertEquals(0, state(room).get("seq"));
+
+        school.advance(Duration.ofMinutes(1));
+        school.github.checks.put("b1", FakeShowcaseGitHub.checks("failure"));
+        school.watcher.tick();
+        assertEquals(1, state(room).get("seq"), "a re-run that fails on the same commit is news");
+        assertEquals("failing", banner(state(room)).get("state"));
+
+        school.advance(Duration.ofMinutes(1));
+        school.github.checks.put("b1", FakeShowcaseGitHub.checks("success"));
+        school.watcher.tick();
+        assertEquals(2, state(room).get("seq"), "and so is the re-run that passes: Checks passing again");
+        assertEquals("passing", banner(state(room)).get("state"));
+        assertEquals(3, school.github.count("checks:b1"), "each look asks for the head's checks (with its ETag)");
     }
 
     @Test

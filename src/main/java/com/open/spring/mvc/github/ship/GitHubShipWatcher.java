@@ -47,9 +47,8 @@ import jakarta.annotation.PreDestroy;
 /**
  * Ship moments (docs/github-showcase.md). While a capstone team's call has someone in it and the team saved a
  * public repo (GitHubTeamRepos), this looks at the repo every calls.github.watch-seconds at BACKGROUND priority:
- * the default branch's latest commits, the recently closed pull requests, and the head's checks when the head
- * moved (or its checks were still running). Every read goes through GitHubReader, so an unchanged answer is a
- * 304 for its ETag. What is new since the call started becomes a moment: a merge, a push, or checks that flipped.
+ * the default branch's latest commits, the recently closed pull requests, and the head's checks (a re-run turns
+ * them without a new commit). Every read goes through GitHubReader, so an unchanged answer is a 304 for its ETag. What is new since the call started becomes a moment: a merge, a push, or checks that flipped.
  *
  * A call shows at most one banner every 20 seconds: moments that arrive sooner wait and arrive as one ("2 pull
  * requests merged"). The room's state section "ship" (GitHubShipSection) carries the latest banner and the last
@@ -287,10 +286,9 @@ public class GitHubShipWatcher {
             List<GitHubData.Commit> commits = github.commits(watch.repo, watch.branch, null, COMMITS_READ, 1, Priority.BACKGROUND).value();
             List<GitHubData.Pull> closed = github.pulls(watch.repo, "closed", "updated", PULLS_READ, Priority.BACKGROUND).value();
             String head = commits.isEmpty() ? null : commits.get(0).sha();
-            GitHubData.Checks checks = null;
-            if (head != null && (!head.equals(watch.head) || watch.checksPending)) {
-                checks = github.checks(watch.repo, head, Priority.BACKGROUND).value();
-            }
+            // The head's checks on every look, not only when the head moves: a re-run turns them on the same
+            // commit. A background read sends its ETag, so an unchanged answer costs GitHub's limit nothing.
+            GitHubData.Checks checks = head == null ? null : github.checks(watch.repo, head, Priority.BACKGROUND).value();
             synchronized (watch) {
                 watch.pending.addAll(watch.compare(commits, closed, head, checks, now));
                 publishIfDue(watch, now);
@@ -339,7 +337,6 @@ public class GitHubShipWatcher {
         final Set<Integer> seenMerges = new HashSet<>();
         String head;
         String settledChecks;
-        boolean checksPending;
         final List<ShipEvent> pending = new ArrayList<>();
         final Deque<ShipEvent> events = new ArrayDeque<>();
         int seq;
@@ -386,7 +383,6 @@ public class GitHubShipWatcher {
 
             if (checks != null) {
                 String state = checks.state();
-                checksPending = "pending".equals(state);
                 if ("passing".equals(state) || "failing".equals(state)) {
                     if (settledChecks != null && !settledChecks.equals(state)) {
                         found.add(ShipEvent.checks(state, branch, now));

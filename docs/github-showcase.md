@@ -30,7 +30,8 @@ supervisor's), at BACKGROUND priority:
 - the default branch (read once per call);
 - the default branch's latest 30 commits;
 - the 10 most recently updated closed pull requests;
-- the head's check runs, only when the head moved or its checks were still running.
+- the head's check runs, on every look: a re-run can turn them without a new commit, and an unchanged answer is
+  a 304 for its ETag, which GitHub doesn't count against the token's limit.
 
 What is new since the call started becomes a moment:
 
