@@ -15,7 +15,6 @@ import com.open.spring.mvc.github.GitHubException;
 import com.open.spring.mvc.github.GitHubLink;
 import com.open.spring.mvc.github.GitHubLinkRules;
 import com.open.spring.mvc.github.GitHubPaths;
-import com.open.spring.mvc.github.GitHubReader;
 import com.open.spring.mvc.github.GitHubRepoRef;
 import com.open.spring.mvc.person.Person;
 
@@ -36,12 +35,10 @@ public class CallCodeLinks {
             "mjs", "javascript", "cjs", "javascript");
 
     private final CallGitHubShares shares;
-    private final GitHubReader reader;
     private final CallGitHubShareSettings settings;
 
-    public CallCodeLinks(CallGitHubShares shares, GitHubReader reader, CallGitHubShareSettings settings) {
+    public CallCodeLinks(CallGitHubShares shares, CallGitHubShareSettings settings) {
         this.shares = shares;
-        this.reader = reader;
         this.settings = settings;
     }
 
@@ -54,10 +51,10 @@ public class CallCodeLinks {
         GitHubLink link = GitHubLinkRules.require(url, "blob");
         GitHubRepoRef repo = link.repoRef();
         String sha = GitHubPaths.isFullSha(link.ref()) ? link.ref()
-                : reader.commit(repo, link.ref(), GitHubBudget.Priority.ASKED).value().sha();
+                : shares.reader().commit(repo, link.ref(), GitHubBudget.Priority.ASKED).value().sha();
         GitHubData.File file;
         try {
-            file = reader.file(repo, sha, link.path(), GitHubBudget.Priority.ASKED).value();
+            file = shares.reader().file(repo, sha, link.path(), GitHubBudget.Priority.ASKED).value();
         } catch (GitHubException e) {
             if (e.getCode() == GitHubException.Code.TOO_LARGE) {
                 throw new CallException(HttpStatus.UNPROCESSABLE_ENTITY, "GITHUB_FILE_TOO_BIG");

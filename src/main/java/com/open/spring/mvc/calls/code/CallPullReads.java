@@ -11,7 +11,6 @@ import com.open.spring.mvc.github.GitHubData;
 import com.open.spring.mvc.github.GitHubException;
 import com.open.spring.mvc.github.GitHubLink;
 import com.open.spring.mvc.github.GitHubLinkRules;
-import com.open.spring.mvc.github.GitHubReader;
 import com.open.spring.mvc.github.GitHubRepoRef;
 import com.open.spring.mvc.person.Person;
 
@@ -36,12 +35,10 @@ public class CallPullReads {
     }
 
     private final CallGitHubShares shares;
-    private final GitHubReader reader;
     private final CallGitHubShareSettings settings;
 
-    public CallPullReads(CallGitHubShares shares, GitHubReader reader, CallGitHubShareSettings settings) {
+    public CallPullReads(CallGitHubShares shares, CallGitHubShareSettings settings) {
         this.shares = shares;
-        this.reader = reader;
         this.settings = settings;
     }
 
@@ -53,9 +50,9 @@ public class CallPullReads {
 
     PullView read(GitHubLink link) {
         GitHubRepoRef repo = link.repoRef();
-        GitHubData.Pull pull = reader.pull(repo, link.number(), GitHubBudget.Priority.ASKED).value();
+        GitHubData.Pull pull = shares.reader().pull(repo, link.number(), GitHubBudget.Priority.ASKED).value();
         int most = Math.max(1, Math.min(100, settings.getPrMaxFiles()));
-        List<GitHubData.ChangedFile> changed = reader.pullFiles(repo, link.number(), most, GitHubBudget.Priority.ASKED).value();
+        List<GitHubData.ChangedFile> changed = shares.reader().pullFiles(repo, link.number(), most, GitHubBudget.Priority.ASKED).value();
         List<PullFile> files = new ArrayList<>();
         for (GitHubData.ChangedFile file : changed.subList(0, Math.min(most, changed.size()))) {
             files.add(fileOf(file));
@@ -74,7 +71,7 @@ public class CallPullReads {
             return new Checks("none", List.of());
         }
         try {
-            GitHubData.Checks checks = reader.checkRuns(repo, sha, GitHubBudget.Priority.ASKED).value();
+            GitHubData.Checks checks = shares.reader().checkRuns(repo, sha, GitHubBudget.Priority.ASKED).value();
             return new Checks(checks.state(), checks.failing());
         } catch (GitHubException e) {
             return new Checks("unknown", List.of());

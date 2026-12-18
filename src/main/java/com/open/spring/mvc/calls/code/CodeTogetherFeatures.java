@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.open.spring.mvc.calls.kit.CallFeatureSetting;
-import com.open.spring.mvc.github.GitHubReader;
 
 /**
  * What the call pages read about working on code together (GET /api/calls/settings): walkthrough (GitHub reads
@@ -36,38 +35,38 @@ public class CodeTogetherFeatures {
                 new Setting("board.tv-cards", board::getTvCards));
     }
 
-    private static List<CallFeatureSetting> all(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk,
+    private static List<CallFeatureSetting> all(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk,
             CallBoardSettings board) {
-        return of(reader::on, sites, walk, board);
+        return of(shares::on, sites, walk, board);
     }
 
     @Bean
-    CallFeatureSetting walkthroughOn(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(0);
+    CallFeatureSetting walkthroughOn(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(0);
     }
 
     @Bean
-    CallFeatureSetting sitesOn(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(1);
+    CallFeatureSetting sitesOn(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(1);
     }
 
     @Bean
-    CallFeatureSetting sitesStudents(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(2);
+    CallFeatureSetting sitesStudents(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(2);
     }
 
     @Bean
-    CallFeatureSetting pairOn(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(3);
+    CallFeatureSetting pairOn(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(3);
     }
 
     @Bean
-    CallFeatureSetting walkInterval(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(4);
+    CallFeatureSetting walkInterval(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(4);
     }
 
     @Bean
-    CallFeatureSetting boardTvCards(GitHubReader reader, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
-        return all(reader, sites, walk, board).get(5);
+    CallFeatureSetting boardTvCards(CallGitHubShares shares, CallSiteSettings sites, CallWalkSettings walk, CallBoardSettings board) {
+        return all(shares, sites, walk, board).get(5);
     }
 }

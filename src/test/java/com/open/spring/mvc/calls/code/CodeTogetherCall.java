@@ -5,6 +5,7 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.function.IntFunction;
 
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -54,9 +55,11 @@ final class CodeTogetherCall implements AutoCloseable {
         GitHubApi api = new GitHubApi(gitHub.baseUrl(), token);
         reader = new GitHubReader(gitHubProperties, api, new GitHubBudget(gitHubProperties, api.hasToken(), call.store.scheduler.clock),
                 new GitHubCache(gitHubProperties, call.store.scheduler.clock), call.store.scheduler.clock);
-        shares = new CallGitHubShares(call.seats, call.store.limits, shareSettings, reader);
-        links = new CallCodeLinks(shares, reader, shareSettings);
-        pulls = new CallPullReads(shares, reader, shareSettings);
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("gitHubReader", reader);
+        shares = new CallGitHubShares(call.seats, call.store.limits, shareSettings, beans.getBeanProvider(GitHubReader.class));
+        links = new CallCodeLinks(shares, shareSettings);
+        pulls = new CallPullReads(shares, shareSettings);
         walks = new CallWalks(call.seats, call.store.directory, pulls, shares, call.store.limits, walkSettings);
         call.store.with(new CallWalkSections(walks));
         mvc = MockMvcBuilders.standaloneSetup(new GitHubFileController(call.calls(), links),
