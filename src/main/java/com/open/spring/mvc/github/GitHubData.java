@@ -74,12 +74,13 @@ public final class GitHubData {
 
     /**
      * A pull request. In a list (GET /pulls) additions, deletions, changedFiles and commits are null; one pull
-     * request (GET /pulls/{n}) has them. merged is read from merged_at, which both send.
+     * request (GET /pulls/{n}) has them. merged is read from merged_at, which both send. labels are the names of its
+     * labels (a team asks its mentor for a review with calls.github.review-label).
      */
     public record Pull(int number, String title, String state, boolean draft, boolean merged, String author,
             Instant createdAt, Instant updatedAt, Instant closedAt, Instant mergedAt, String headSha, String headRef,
             String baseRef, String url, List<String> requestedReviewers, Integer additions, Integer deletions,
-            Integer changedFiles, Integer commits) {
+            Integer changedFiles, Integer commits, List<String> labels) {
         static Pull from(JsonNode node) {
             Instant mergedAt = time(node, "merged_at");
             boolean single = node.has("changed_files");
@@ -89,7 +90,8 @@ public final class GitHubData {
                     mergedAt, field(node.path("head"), "sha"), field(node.path("head"), "ref"), field(node.path("base"), "ref"),
                     field(node, "html_url"), logins(node.path("requested_reviewers")),
                     single ? node.path("additions").asInt() : null, single ? node.path("deletions").asInt() : null,
-                    single ? node.path("changed_files").asInt() : null, single ? node.path("commits").asInt() : null);
+                    single ? node.path("changed_files").asInt() : null, single ? node.path("commits").asInt() : null,
+                    names(node.path("labels")));
         }
 
         static List<Pull> list(JsonNode node) {
@@ -229,6 +231,19 @@ public final class GitHubData {
                 String login = login(user);
                 if (login != null) {
                     out.add(login);
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<String> names(JsonNode labels) {
+        List<String> out = new ArrayList<>();
+        if (labels.isArray()) {
+            for (JsonNode label : labels) {
+                String name = label.isObject() ? field(label, "name") : null;
+                if (name != null) {
+                    out.add(name);
                 }
             }
         }
