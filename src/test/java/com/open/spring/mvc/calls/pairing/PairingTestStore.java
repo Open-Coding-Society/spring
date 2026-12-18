@@ -56,7 +56,7 @@ public final class PairingTestStore {
         claims = new CallDisplayClaimService(table, calls.service, calls.rooms, calls.transport(), calls.presence,
                 pairable, screens, polls, calls.properties, calls.policy, calls.scheduler.clock);
         passes = new CallDisplayPassService(claims, calls.tokens, calls.presence, screens, polls,
-                calls.properties, calls.scheduler.clock);
+                calls.properties, calls.kit, calls.scheduler.clock);
         feed = new CallDisplayFeedService(claims, calls.presence, calls.directory, calls.rules, calls.kit,
                 new CallSettingsService(calls.properties, calls.kit), beats, screens, polls, calls.properties,
                 calls.scheduler.clock);

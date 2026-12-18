@@ -75,6 +75,10 @@ public class CallKit {
         return all(CallPassGuard.class);
     }
 
+    public List<CallDisplayRoomPass> displayRoomPasses() {
+        return all(CallDisplayRoomPass.class);
+    }
+
     public List<CallParticipantName> participantNames() {
         return all(CallParticipantName.class);
     }

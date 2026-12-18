@@ -2,6 +2,9 @@ package com.open.spring.mvc.calls.roomdevice;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
@@ -12,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +44,7 @@ import com.open.spring.mvc.calls.CallSupervisor;
 import com.open.spring.mvc.calls.CallTestStore;
 import com.open.spring.mvc.calls.CallTokenService;
 import com.open.spring.mvc.calls.MeshRelay;
+import com.open.spring.mvc.calls.pairing.CallDisplayPassService;
 import com.open.spring.mvc.calls.pairing.PairingTestStore;
 import com.open.spring.mvc.person.Person;
 
@@ -67,6 +72,7 @@ class CallRoomDeviceTest {
     private Person otherTeacher;
     private Person ada;
     private long screenId;
+    private String tvKey;
     private CallRoomEntity room;
 
     @BeforeEach
@@ -86,12 +92,14 @@ class CallRoomDeviceTest {
         devices = new RoomDeviceService(pairing.table, pairing.claims, store.service, store.services, new RoomDeviceKind(),
                 store.presence, store.rules, store.transport(), store.properties, store.policy, settings, store.scheduler.clock);
         store.with(new RoomDevicePassGuard(devices));
+        store.with(new RoomDeviceRoomPass(devices));
         mvc = MockMvcBuilders.standaloneSetup(pairing.controller(), new RoomDeviceRestController(store.controller(), devices))
                 .setControllerAdvice(store.exceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json()
                         .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
                 .build();
         JsonNode tv = read(mvc.perform(page(post("/api/calls/displays/codes"))).andExpect(status().isOk()));
+        tvKey = tv.get("deviceKey").asText();
         JsonNode screen = read(mvc.perform(page(post("/api/calls/displays/claim")).principal(CallTestStore.login(teacher))
                 .content("{\"code\":\"" + tv.get("code").asText() + "\",\"contextType\":\"GROUP\",\"contextKey\":\"12\","
                         + "\"name\":\"Room 210 TV\"}"))
@@ -164,6 +172,39 @@ class CallRoomDeviceTest {
         assertEquals(CallIdentity.ofKind(RoomDeviceKind.KIND, "screen-" + screenId, CallTestStore.GALENE_KEY), claims.getSubject(),
                 "the room's own name, never the teacher's");
         assertFalse(pass.canModerate());
+    }
+
+    @Test
+    void theTvPassAnswerCarriesTheRoomPassOnlyWhenTheRoomDeviceMayJoin() throws Exception {
+        assertNull(pairing.passes.pass(tvKey, true).roomPass(), "off until the school turns it on");
+        store.scheduler.advance(Duration.ofSeconds(5));
+        turn(teacher, true).andExpect(status().isOk());
+        assertNull(pairing.passes.pass(tvKey, true).roomPass(), "no teacher in the call yet");
+        store.scheduler.advance(Duration.ofSeconds(5));
+        store.connections.joined(room.getRoomName(), "c-mort", teacherWithAPass().identity());
+
+        store.scheduler.advance(Duration.ofSeconds(5));
+        assertNull(pairing.passes.pass(tvKey, false).roomPass(), "a TV that only polls is not asking to join");
+        store.scheduler.advance(Duration.ofSeconds(5));
+        CallDisplayPassService.PassAnswer answer = pairing.passes.pass(tvKey, true);
+
+        assertEquals(List.of("present"), claimsOf(answer.roomPass().token()).get("permissions"));
+        assertNotNull(answer.pass(), "the TV keeps its watch pass beside the room's own");
+        assertNotEquals(answer.pass().token(), answer.roomPass().token());
+    }
+
+    @Test
+    void underTheMeshTheTvPassAnswerHasNoWatchPassButTheRoomPass() throws Exception {
+        use(CallTestStore.mesh());
+        turn(teacher, true).andExpect(status().isOk());
+        MeshRelay.Joined teacherIn = store.mesh.join(room.getRoomName(), teacherWithAPass().identity(),
+                store.mesh.issuePass(room.getRoomName(), CallTestStore.identityOf("mort")));
+        assertNotNull(teacherIn);
+
+        CallDisplayPassService.PassAnswer answer = pairing.passes.pass(tvKey, true);
+
+        assertNull(answer.pass());
+        assertEquals("mesh", answer.roomPass().media());
     }
 
     @Test
