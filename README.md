@@ -53,6 +53,7 @@ The site is build on Springboot.  The project is primarly used to store and retr
 - [Grading architecture guide](docs/grading-architecture.md) — AI and manual grades, revisions, student petitions, closing an assignment, and teacher reviews. Try the routes with [api/grading.http](api/grading.http).
 - [UI Builder architecture guide](docs/ui-builder-architecture.md) — how Spring stores, checks, publishes and shares the Pages UI Builder's page documents: who may edit and see a page, the row lock and versions, the routes, the tables, known issues, and `api/ui-builder.http`.
 - [Lesson feedback architecture guide](docs/lesson-feedback-architecture.md) — students' two-step ratings of a team-taught lesson, locked ratings, homework that waits for feedback, and the teachers' live Lesson Summary. Try the routes with [api/lessonfeedback.http](api/lessonfeedback.http).
+- [Lesson requirements architecture guide](docs/lesson-requirements-architecture.md) — teachers require "any N lessons of a unit" for chosen students and read who has met it; units come from the Pages sync. Try the routes with [api/lessonrequirements.http](api/lessonrequirements.http).
 
 The Java implementation for CS Pathway is now together in `src/main/java/com/open/spring/mvc/toolchain/`. The interactive Toolchain Trail agent/session flow is the current integrated station-check implementation. A separate text-report upload and AI-review flow is still present in the code; confirm whether students still use it before removing it. Existing `/api/cs-pathway` and `/api/toolchain` routes are preserved even though the Java package and class names are now unified.
 
@@ -347,10 +348,15 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 
 ### Personal AI keys and grading
 
-- `GROQ_API_KEY` is the final shared/system grading fallback, not a student's personal key.
-  Students save their own keys through Profile; no manual `.env` entry or database insert
-  is needed for each student.
-- `AI_KEY_ENCRYPTION_KEY` encrypts stored personal Gemini and Groq keys. Generate it once
+- Spring uses one order for AI grading, rubrics, chat and other text generation. Live
+  requests try the signed-in user's Gemini, then their Groq, then **OCS Intelligence →
+  system Gemini → system Groq**. Teachers and students can connect their own keys in
+  Profile. A teacher regrading a student's work never uses the student's keys.
+- Scheduled work, backlog and manually started queue runs use only the three school
+  options. Missing options are skipped. To use OCS Intelligence, an admin selects it
+  and a primary model under **AI queue → Night grading**. The model can answer during
+  the day even when night grading is off. See [provider fallback](docs/grading-architecture.md#provider-fallback).
+- `AI_KEY_ENCRYPTION_KEY` encrypts personal keys and the house API key saved in the UI. Generate it once
   with `openssl rand -base64 32`, store it securely, and use the same value on every Spring
   instance. Back it up separately from the database. Replacing or losing it makes existing
   encrypted keys unreadable and requires users to reconnect.
@@ -364,11 +370,11 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
   saved for manual review.
 - `GROQ_GRADING_MODEL` selects the model for both personal and shared Groq requests.
   It defaults to `llama-3.1-8b-instant` when omitted. Use a supported model ID with access
-  and quota for the intended accounts. Setting it explicitly blank disables Groq grading
+  and quota for the intended accounts. Setting it explicitly blank disables Groq generation
   and personal Groq connections.
 - `GROQ_SERVER` configures the Groq chat-completions URL; key validation uses the `/models`
   endpoint under the same API base. `GEMINI_API_URL` likewise applies to personal and
-  system Gemini grading.
+  system Gemini generation.
 - After deployment/restart, an authenticated `GET /api/ai-connections` should report
   `available: true` and `modelConfigured: true` for the intended providers. This confirms
   local configuration/storage readiness, not live model access or quota.

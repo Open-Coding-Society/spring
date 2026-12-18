@@ -3,6 +3,8 @@ package com.open.spring.security;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,7 +45,7 @@ public class LoginFailureLimiter {
     @Autowired
     public LoginFailureLimiter(
             @Value("${security.rate-limit.login-failures-per-account:10}") int maxFailures,
-            @Value("${security.rate-limit.login-failure-window-minutes:15}") int windowMinutes) {
+            @Value("${security.rate-limit.login-failure-window-minutes:5}") int windowMinutes) {
         this(maxFailures, windowMinutes, Clock.systemUTC());
     }
 
@@ -71,21 +73,53 @@ public class LoginFailureLimiter {
         return left;
     }
 
-    public void recordFailure(String uid, String ip) {
+    /** How long a lock lasts, so a refused login can say so before it happens. */
+    public Duration window() {
+        return window;
+    }
+
+    /** Counts a wrong password and returns the wrong passwords left before the lock; 0 means it is locked now. */
+    public int recordFailure(String uid, String ip) {
         if (failures.size() >= MAX_TRACKED) {
             failures.clear();
         }
         Instant now = clock.instant();
-        failures.compute(key(uid, ip), (key, entry) -> {
+        Failures counted = failures.compute(key(uid, ip), (key, entry) -> {
             if (entry == null || entry.over(now, window)) entry = new Failures(0, now, null);
             if (entry.lockedUntil() != null) return entry;  // already locked: the lock is not extended
             int count = entry.count() + 1;
             return new Failures(count, entry.since(), count >= maxFailures ? now.plus(window) : null);
         });
+        return counted.lockedUntil() != null ? 0 : maxFailures - counted.count();
     }
 
     public void recordSuccess(String uid, String ip) {
         failures.remove(key(uid, ip));
+    }
+
+    /**
+     * Every uid that is locked now, with the longest time left on any of its locks, longest first.
+     * The IPs stay here: staff need to know whose account is locked, not where the guesses came from.
+     */
+    public Map<String, Duration> locks() {
+        Instant now = clock.instant();
+        Map<String, Duration> locked = new HashMap<>();
+        failures.forEach((key, entry) -> {
+            if (entry.lockedUntil() == null || !now.isBefore(entry.lockedUntil())) return;
+            String uid = key.substring(0, key.lastIndexOf('|'));
+            locked.merge(uid, Duration.between(now, entry.lockedUntil()), (a, b) -> a.compareTo(b) >= 0 ? a : b);
+        });
+        Map<String, Duration> sorted = new LinkedHashMap<>();
+        locked.entrySet().stream()
+                .sorted(Map.Entry.<String, Duration>comparingByValue().reversed())
+                .forEach(entry -> sorted.put(entry.getKey(), entry.getValue()));
+        return sorted;
+    }
+
+    /** Ends every lock and failure count on uid, from any IP. True when there was something to clear. */
+    public boolean unlock(String uid) {
+        String prefix = uid.toLowerCase(Locale.ROOT) + "|";
+        return failures.keySet().removeIf(key -> key.startsWith(prefix));
     }
 
     private static String key(String uid, String ip) {

@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -114,7 +116,53 @@ class LoginFailureLimiterTest {
     }
 
     @Test
+    void locksListsEachLockedUidOnceWithItsLongestLockFirst() {
+        LoginFailureLimiter limiter = limiter();
+        for (int i = 0; i < 3; i++) limiter.recordFailure("toby", IP);
+        clock.advance(Duration.ofMinutes(5));
+        for (int i = 0; i < 3; i++) limiter.recordFailure("Hop", IP);
+        limiter.recordFailure("ada", IP);  // one failure is no lock
+        assertEquals(List.of("hop", "toby"), List.copyOf(limiter.locks().keySet()));
+        clock.advance(Duration.ofMinutes(1));
+        for (int i = 0; i < 3; i++) limiter.recordFailure("toby", "10.0.0.2");
+        Map<String, Duration> locks = limiter.locks();
+        assertEquals(List.of("toby", "hop"), List.copyOf(locks.keySet()), "toby once, with the newer lock from the second IP");
+        assertEquals(Duration.ofMinutes(15), locks.get("toby"));
+        assertEquals(Duration.ofMinutes(14), locks.get("hop"));
+        clock.advance(Duration.ofMinutes(15));
+        assertTrue(limiter.locks().isEmpty(), "ended locks are not listed");
+    }
+
+    @Test
+    void unlockEndsTheLockFromEveryIp() {
+        LoginFailureLimiter limiter = limiter();
+        for (int i = 0; i < 3; i++) limiter.recordFailure("toby", IP);
+        for (int i = 0; i < 3; i++) limiter.recordFailure("toby", "10.0.0.2");
+        for (int i = 0; i < 3; i++) limiter.recordFailure("tobyb", IP);
+        assertTrue(limiter.unlock("TOBY"));
+        assertFalse(limiter.isBlocked("toby", IP));
+        assertFalse(limiter.isBlocked("toby", "10.0.0.2"));
+        assertTrue(limiter.isBlocked("tobyb", IP), "a uid that only starts the same stays locked");
+        assertFalse(limiter.unlock("toby"), "nothing left to clear");
+    }
+
+    @Test
     void notLockedHasNothingRemaining() {
         assertEquals(Duration.ZERO, limiter().lockRemaining("toby", IP));
+    }
+
+    @Test
+    void eachFailureSaysHowManyAreLeft() {
+        LoginFailureLimiter limiter = limiter();
+        assertEquals(2, limiter.recordFailure("toby", IP));
+        assertEquals(1, limiter.recordFailure("toby", IP));
+        assertEquals(0, limiter.recordFailure("toby", IP), "the last one locks, so none are left");
+        assertEquals(0, limiter.recordFailure("toby", IP), "still none while locked");
+    }
+
+    @Test
+    void theDefaultLockIsFiveMinutes() {
+        LoginFailureLimiter limiter = new LoginFailureLimiter(10, 5);
+        assertEquals(Duration.ofMinutes(5), limiter.window());
     }
 }

@@ -228,12 +228,25 @@ public class SecurityConfig {
                             .hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_TEACHER", "ROLE_STUDENT", "ROLE_ASSIGNMENT_SYNC")
                         // =============================================
 
+                        // ========== LOGIN LOCKS ==========
+                        // Which accounts the wrong-password cap has locked, and ending a lock early:
+                        // teachers and admins, for a student who is locked out in class.
+                        .requestMatchers("/api/login-locks", "/api/login-locks/**").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // =================================
+
                         // ========== SIMILARITY SCAN ==========
                         // Reads every student's work and spends the teacher's own AI key, so teachers and
                         // admins only; student teachers and graders are refused here and in the service.
                         .requestMatchers("/api/assignments/*/similarity", "/api/assignments/*/similarity/**")
                             .hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =====================================
+
+                        // ========== LESSON REQUIREMENTS ==========
+                        // Teachers assign "complete N lessons of a unit" and read every assigned student's
+                        // progress, so teachers and admins only (LessonRequirementApiRestController checks too).
+                        .requestMatchers("/api/lesson-requirements", "/api/lesson-requirements/**")
+                            .hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // =========================================
 
                         // ========== ASSIGNMENT SUBMISSION ==========
                         // Submission authors must be authenticated before their personal AI keys can be used.
