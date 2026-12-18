@@ -1,0 +1,29 @@
+[
+  {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "filename": "src/planner/WeekView.java",
+    "status": "added",
+    "additions": 48,
+    "deletions": 0,
+    "changes": 48,
+    "patch": "@@ -0,0 +1,3 @@\n+public class WeekView {\n+    // one column a day\n+}"
+  },
+  {
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "filename": "src/planner/Planner.java",
+    "status": "modified",
+    "additions": 9,
+    "deletions": 13,
+    "changes": 22,
+    "patch": "@@ -10,3 +10,2 @@\n-    old();\n+    weekView();"
+  },
+  {
+    "sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "filename": "docs/planner.md",
+    "previous_filename": "docs/plan.md",
+    "status": "renamed",
+    "additions": 4,
+    "deletions": 0,
+    "changes": 4
+  }
+]

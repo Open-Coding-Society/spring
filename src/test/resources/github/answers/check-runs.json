@@ -1,0 +1,63 @@
+{
+  "total_count": 2,
+  "check_runs": [
+    {
+      "id": 77001,
+      "head_sha": "4f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+      "node_id": "CR_fixture_1",
+      "external_id": "",
+      "url": "https://api.github.com/repos/ocs-demo/comm-and-cap/check-runs/77001",
+      "html_url": "https://github.com/ocs-demo/comm-and-cap/runs/77001",
+      "details_url": "https://github.com/ocs-demo/comm-and-cap/actions/runs/1",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-16T21:41:00Z",
+      "completed_at": "2026-12-16T21:43:10Z",
+      "name": "build",
+      "check_suite": {
+        "id": 55001
+      },
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      },
+      "pull_requests": [],
+      "output": {
+        "title": null,
+        "summary": null,
+        "text": null,
+        "annotations_count": 0
+      }
+    },
+    {
+      "id": 77002,
+      "head_sha": "4f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c",
+      "node_id": "CR_fixture_2",
+      "external_id": "",
+      "url": "https://api.github.com/repos/ocs-demo/comm-and-cap/check-runs/77002",
+      "html_url": "https://github.com/ocs-demo/comm-and-cap/runs/77002",
+      "details_url": "https://github.com/ocs-demo/comm-and-cap/actions/runs/1",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-16T21:41:00Z",
+      "completed_at": "2026-12-16T21:43:10Z",
+      "name": "test",
+      "check_suite": {
+        "id": 55001
+      },
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      },
+      "pull_requests": [],
+      "output": {
+        "title": null,
+        "summary": null,
+        "text": null,
+        "annotations_count": 0
+      }
+    }
+  ]
+}
