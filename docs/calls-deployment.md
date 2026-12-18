@@ -261,6 +261,10 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.github.floor` | `5` | Requests GitHub must have left for a read a person is waiting for. |
 | `calls.github.background-floor` | `300` | Requests GitHub must have left for a background read, so people asking and AI grading keep room. |
 | `calls.github.background-without-token` | `false` | Lets background reads (live ship moments) run without a token, from the same 50. |
+| `calls.github.brief-max-days` | `30` | The longest a team's brief (the lobby's Previously on, the Repo tab) reaches back, in days (1-90). This key and the next three bind to `GitHubBriefProperties`, with the defaults in its fields, and stay out of `application.properties` ([github-loop.md](github-loop.md)). |
+| `calls.github.review-days` | `3` | Days a pull request stays open before the brief lists it as waiting for review (0-60). |
+| `calls.github.review-label` | `mentor-review` | The label that puts a team's pull request on its mentors' Waiting on you, beside the ones that ask someone for a review (up to 50 characters, no comma). |
+| `calls.github.radar-minutes` | `10` | Minutes between the mentor lounge's background reads of Waiting on you (1-240). They run only while background reads may run (a token or `calls.github.background-without-token`, and `calls.github.background-floor` left). |
 | `calls.github.person-per-minute` | `20` | GitHub file and pull request reads one person may ask for in a minute; past it 429 `SLOW_DOWN` with `Retry-After` ([code-together.md](code-together.md)). |
 | `calls.github.file-max-kb` | `256` | The biggest file Code by link reads; a bigger one is 422 `GITHUB_FILE_TOO_BIG` with Open on GitHub. |
 | `calls.github.file-window-lines` | `300` | The most lines of a file Code by link sends, around the lines the link chose. |

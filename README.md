@@ -309,6 +309,12 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.github.floor=5
 # calls.github.background-floor=300
 # calls.github.background-without-token=false
+# The GitHub loop's brief and review radar (docs/github-loop.md), the same prefix in its own bean
+# (GitHubBriefProperties).
+# calls.github.brief-max-days=30
+# calls.github.review-days=3
+# calls.github.review-label=mentor-review
+# calls.github.radar-minutes=10
 # Code together (docs/code-together.md): code by GitHub link, pull request walkthroughs, the team's site and
 # board on the room TV, and pair mode. Their own beans, not CallsProperties: set one only to change it. Students
 # can't put a site on the TV until calls.sites.students is on (Mort hasn't decided it), and a TV frames only

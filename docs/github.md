@@ -124,7 +124,8 @@ receipts already linked stay readable).
 ## Settings
 
 `calls.*` keys that don't bind to `CallsProperties`, so they stay out of `application.properties` (they bind to
-`GitHubProperties`); set one as an environment override only to change it.
+`GitHubProperties`); set one as an environment override only to change it. The brief and the review radar add four
+of their own (`GitHubBriefProperties`), listed in [github-loop.md](github-loop.md).
 
 | Property | Default | What it does |
 |---|---|---|
