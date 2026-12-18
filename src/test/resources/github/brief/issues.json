@@ -1,0 +1,110 @@
+[
+ {
+  "number": 14,
+  "title": "Planner loses the week on refresh",
+  "state": "open",
+  "body": null,
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/14",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-21T08:00:00Z",
+  "updated_at": "2026-11-21T08:00:00Z",
+  "closed_at": null
+ },
+ {
+  "number": 13,
+  "title": "Jarvis' own item",
+  "state": "open",
+  "body": "From another team.\n\n<!-- ocs-action:13:0123456789 -->",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/13",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-19T08:00:00Z",
+  "updated_at": "2026-11-19T08:00:00Z",
+  "closed_at": null
+ },
+ {
+  "number": 12,
+  "title": "Show the password rules next to the field",
+  "state": "closed",
+  "body": "From the mentor call on Nov 17: http://localhost:4600/capstone/communication-system/#team-room\n\n<!-- ocs-action:12:5e6f7a8b9c -->",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/12",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-18T01:00:00Z",
+  "updated_at": "2026-11-20T10:00:00Z",
+  "closed_at": "2026-11-20T10:00:00Z"
+ },
+ {
+  "number": 15,
+  "title": "Same item opened twice",
+  "state": "open",
+  "body": "Again.\n\n<!-- ocs-action:12:5e6f7a8b9c -->",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/15",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-18T02:00:00Z",
+  "updated_at": "2026-11-18T02:00:00Z",
+  "closed_at": null
+ },
+ {
+  "number": 11,
+  "title": "Write one test for the login form",
+  "state": "open",
+  "body": "From the mentor call on Nov 17: http://localhost:4600/capstone/communication-system/#team-room\n\n<!-- ocs-action:12:a1b2c3d4e5 -->",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/11",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-18T00:30:00Z",
+  "updated_at": "2026-11-18T00:30:00Z",
+  "closed_at": null
+ },
+ {
+  "number": 16,
+  "title": "A pull request with a marker",
+  "state": "open",
+  "body": "<!-- ocs-action:12:ffffffffff -->",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/16",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-11-19T08:00:00Z",
+  "updated_at": "2026-11-19T08:00:00Z",
+  "closed_at": null,
+  "pull_request": {
+   "url": "x"
+  }
+ },
+ {
+  "number": 3,
+  "title": "Old closed issue",
+  "state": "closed",
+  "body": "",
+  "html_url": "https://github.com/ocs-demo/comm-and-cap/issues/3",
+  "user": {
+   "login": "callstudent1",
+   "id": 8514,
+   "type": "User"
+  },
+  "created_at": "2026-10-01T08:00:00Z",
+  "updated_at": "2026-11-18T08:00:00Z",
+  "closed_at": "2026-11-01T08:00:00Z"
+ }
+]

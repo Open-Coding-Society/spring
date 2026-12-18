@@ -1,0 +1,17 @@
+{
+ "total_count": 2,
+ "check_runs": [
+  {
+   "name": "build",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/ocs-demo/comm-and-cap/runs/1"
+  },
+  {
+   "name": "test",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/ocs-demo/comm-and-cap/runs/2"
+  }
+ ]
+}

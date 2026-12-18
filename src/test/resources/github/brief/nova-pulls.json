@@ -1,0 +1,60 @@
+[
+ {
+  "number": 3,
+  "title": "Voice commands",
+  "state": "open",
+  "draft": false,
+  "html_url": "https://github.com/ocs-demo/nova/pull/3",
+  "user": {
+   "login": "callstudent3",
+   "id": 790,
+   "type": "User"
+  },
+  "created_at": "2026-11-01T12:00:00Z",
+  "updated_at": "2026-11-20T12:00:00Z",
+  "closed_at": null,
+  "merged_at": null,
+  "head": {
+   "ref": "voice",
+   "sha": "3333333333333333333333333333333333333333"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "requested_reviewers": [
+   {
+    "login": "callmentor",
+    "id": 352,
+    "type": "User"
+   }
+  ],
+  "labels": []
+ },
+ {
+  "number": 4,
+  "title": "Settings page",
+  "state": "open",
+  "draft": false,
+  "html_url": "https://github.com/ocs-demo/nova/pull/4",
+  "user": {
+   "login": "callstudent4",
+   "id": 568,
+   "type": "User"
+  },
+  "created_at": "2026-11-20T12:00:00Z",
+  "updated_at": "2026-11-20T12:00:00Z",
+  "closed_at": null,
+  "merged_at": null,
+  "head": {
+   "ref": "settings",
+   "sha": "4444444444444444444444444444444444444444"
+  },
+  "base": {
+   "ref": "main",
+   "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "requested_reviewers": [],
+  "labels": []
+ }
+]

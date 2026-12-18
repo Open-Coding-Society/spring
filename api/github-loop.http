@@ -1,0 +1,67 @@
+### GitHub loop: a team's brief and the mentor's review radar
+
+This file exercises GET /api/github/brief/{groupId} and GET /api/github/radar. See docs/github-loop.md for what
+each answers and docs/github.md for the rules every GitHub feature follows and every reason a route can answer.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords or tokens in this file. Sign in as a team student, the team's mentor
+or a teacher for the brief; as a mentor or a teacher for the radar.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin` and
+`X-Origin: client`. Set `teamGroupId` to the id of a capstone team that saved its repo on the team room's Repo tab
+(the seed's "OCS Comm and Cap" saves `ocs-demo/comm-and-cap`).
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+
+### 1. Sign in
+
+# @name loginGitHubLoop
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Whether the loop's panels show -> features.githubBrief and features.githubRadar (booleans only)
+
+GET {{baseUrl}}/api/calls/settings
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 3. The team's brief since its last call -> 200 {repo, since, asOf, stale, commits, pulls, issues, checks, actions}
+# 400 BAD_SINCE, 403 NOT_ON_THE_TEAM, 404 GITHUB_NO_REPO, 403 GITHUB_REPO_PRIVATE, 404 GITHUB_NOT_FOUND,
+# 503 GITHUB_BUSY or GITHUB_UNREACHABLE with Retry-After (and copy, the last brief, with stale: true and asOf),
+# 404 GITHUB_OFF.
+
+GET {{baseUrl}}/api/github/brief/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. The same brief over the last 30 days (an earlier since is moved up to calls.github.brief-max-days)
+
+GET {{baseUrl}}/api/github/brief/{{teamGroupId}}?since=2026-11-17T00:00:00Z
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. Waiting on you -> 200 {label, refreshMinutes, live, asOf, stale, unread, rows}
+# 403 NOT_A_MENTOR (neither a mentor nor staff), 404 GITHUB_OFF.
+
+GET {{baseUrl}}/api/github/radar
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 6. The lounge's background refresh: answered from the reader's copies unless background reads may run
+
+GET {{baseUrl}}/api/github/radar?background=true
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
