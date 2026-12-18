@@ -667,6 +667,28 @@ entries:
     setting: calls.github.cache-minutes
     default: "10"
 
+  - name: What the GitHub showcase keeps
+    kind: memory
+    where: Spring's memory
+    stores: [memory GitHubShipWatcher, memory GitHubReadyController, memory GitHubTimelapseService, memory GitHubTimelapseScreens, tv-feed timelapse]
+    fields:
+      - each team's last Ready for Night at the Museum checklist (which of six checks pass, and the facts its advice needs)
+      - each team's commits counted by week since the timelapse's first day, and its totals of commits and merged pull requests
+      - the teams whose merge shows as SHIPPED on their class's TV, for calls.github.ship-row-seconds
+      - which classes' TVs show the built-in-public slide
+    purpose: >-
+      Shows a team's checklist, its history and its merges without asking GitHub on every page load or
+      TV poll.
+    who_can_read: >-
+      The team's students, its approved mentors and staff. A class's TV gets team names, pull request numbers
+      and titles, and counts, never a login.
+    retention: >-
+      A timelapse is kept calls.github.timelapse-hours, a checklist until the team's next one. Never written to
+      the database; a Spring restart forgets it all and turns every class's slide off.
+    how_to_delete: A teacher turns the slide off; a Spring restart clears the rest.
+    setting: calls.github.timelapse-hours
+    default: "6"
+
   # ── Kept in the visitor's own browser ──────────────────────────────────────────────────────────────
   - name: Your GitHub login for standups
     kind: browser

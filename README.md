@@ -315,6 +315,18 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.github.review-days=3
 # calls.github.review-label=mentor-review
 # calls.github.radar-minutes=10
+# The GitHub showcase (docs/github-showcase.md): ship moments in a team's call (they need GITHUB_API_TOKEN or
+# calls.github.background-without-token), Ready for Night at the Museum and the built-in-public slide, which
+# stays off until a teacher turns it on for a class. Their own beans, not CallsProperties: set one only to change it.
+# calls.github.watch-seconds=60
+# calls.github.watch-calls=10
+# calls.github.ship-hold-seconds=6
+# calls.github.ship-row-seconds=60
+# calls.github.timelapse-pages=10
+# calls.github.timelapse-hours=6
+# capstone.ready.stale-days=7
+# capstone.ready.pr-days=14
+# capstone.timelapse.since=
 # Code together (docs/code-together.md): code by GitHub link, pull request walkthroughs, the team's site and
 # board on the room TV, and pair mode. Their own beans, not CallsProperties: set one only to change it. Students
 # can't put a site on the TV until calls.sites.students is on (Mort hasn't decided it), and a TV frames only

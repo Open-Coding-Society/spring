@@ -3,7 +3,8 @@
 What OCS reads from GitHub for capstone teams, and the rules every GitHub feature follows: advice receipts, the
 team room's repo, code by link and pull request walkthroughs in a call, the brief and the radar for mentors, ship
 moments, the demo-ready checklist and the timelapse. Everything Spring asks GitHub goes through one reader in
-`mvc/github/`; the routes are in `api/github.http`.
+`mvc/github/`; the routes are in `api/github.http`. Ship moments, the checklist and the timelapse are in
+[github-showcase.md](github-showcase.md).
 
 ## The rules
 

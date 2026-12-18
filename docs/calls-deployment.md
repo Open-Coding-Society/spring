@@ -278,6 +278,15 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.board.tv-cards` | `6` | Card titles the room TV shows in each board column ("and 4 more" after them); never assignees or avatars. |
 | `calls.pair.minutes` | `7` | One driver's turn in pair mode. |
 | `github.api.token` (`GITHUB_API_TOKEN`) | blank | Optional: `GITHUB_API_TOKEN` (already used by AI grading) raises the limit from 50 to 5,000 requests an hour and turns on live ship moments. A fine-grained token with no repository permissions is enough. Sent only in the `Authorization` header, never logged or shown to a page; a token GitHub refuses makes every GitHub read answer `GITHUB_UNREACHABLE` until it is replaced. |
+| `calls.github.watch-seconds` | `60` | How often a team's call looks at its repo for ship moments (5-600), at background priority with ETags ([github-showcase.md](github-showcase.md)). Only while `githubShip` is on: the token is set, or `calls.github.background-without-token`. |
+| `calls.github.watch-calls` | `10` | The most team calls watched for ship moments at once (1-50); the newest are kept. |
+| `calls.github.ship-hold-seconds` | `6` | How long a ship banner stays on a laptop in the call (2-30). |
+| `calls.github.ship-row-seconds` | `60` | How long a team's row on its class's TV pulse board says SHIPPED after a merge (10-600). |
+| `calls.github.timelapse-pages` | `10` | Pages of 100 commits read for a team's built-in-public timelapse (1-30); past them the counts say they are partial. |
+| `calls.github.timelapse-hours` | `6` | How long a team's timelapse is kept before it is read again (1-48). |
+| `capstone.ready.stale-days` | `7` | Ready for Night at the Museum: a push older than this fails "pushed lately" (1-60). |
+| `capstone.ready.pr-days` | `14` | Ready for Night at the Museum: an open pull request older than this fails (1-90). |
+| `capstone.timelapse.since` | blank | The timelapse's first day (`YYYY-MM-DD`). Blank, or later than today: August 1 of the current school year. The class TV's built-in-public slide itself is off until a teacher turns it on for the class on `/capstone/pulse/`; the switch is kept in memory, so a restart turns it off again. Mort hasn't decided a lasting home for TV slides, so this is the safe default. |
 | `github.api.base-url` (`GITHUB_API_BASE_URL`) | `https://api.github.com` | Where GitHub is read. A test setup may name a stand-in on this machine (`http://127.0.0.1:<port>` or `http://localhost:<port>`); any other address turns calls' GitHub reads off (AI grading still uses it). |
 | `matching.mentor-capacity` | `2` | The most teams match night gives one mentor ([match-night.md](match-night.md)). |
 | `matching.max-ranked` | `10` | The most teams or mentors one sheet may rank; more is 400 `TOO_MANY_RANKED`. |
@@ -309,7 +318,9 @@ only from the hosts above, and only the call's own room TV shows it.
 The `calls.github.*` keys bind to `GitHubProperties`, with the defaults in its fields; like the broadcasts keys
 they must not be added to `application.properties`. Calls and the capstone tools read only public repos, through
 Spring and never from a browser, and need no token: without one the whole server stays within 50 requests an
-hour and live ship moments stay off. See [github.md](github.md).
+hour and live ship moments stay off. See [github.md](github.md). The showcase's `calls.github.*` keys bind to
+`GitHubShowcaseProperties` and its `capstone.ready.*` and `capstone.timelapse.*` keys to `CapstoneReadyProperties`
+and `CapstoneTimelapseProperties`, the same way ([github-showcase.md](github-showcase.md)).
 
 A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
 the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is

@@ -319,6 +319,10 @@ public class SecurityConfig {
                         // handler checks again (staff, or a student on the team).
                         .requestMatchers(HttpMethod.GET, "/api/andon/history").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/andon/*/acknowledge", "/api/capstone/handoff/*/inherit").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        // GitHub showcase: whether a class's TV shows the built-in-public slide is the teachers' to
+                        // say. The handler checks again (staff only, a class that is set up).
+                        .requestMatchers(HttpMethod.GET, "/api/github/timelapse/course/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/github/timelapse/course/*").hasAnyAuthority("ROLE_TEACHER", "ROLE_ADMIN")
                         // =========================================================
 
                         // ========== DEFAULT: ALL OTHER API ENDPOINTS ==========
@@ -428,6 +432,8 @@ public class SecurityConfig {
         policy.put("GET /api/andon/history", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("POST /api/andon/*/acknowledge", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("POST /api/capstone/handoff/*/inherit", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("GET /api/github/timelapse/course/*", "ROLE_TEACHER|ROLE_ADMIN");
+        policy.put("PUT /api/github/timelapse/course/*", "ROLE_TEACHER|ROLE_ADMIN");
         policy.put("/api/**", "ROLE_USER|ROLE_ADMIN|ROLE_TEACHER|ROLE_STUDENT");
         return Map.copyOf(policy);
     }
