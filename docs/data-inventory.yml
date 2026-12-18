@@ -52,15 +52,20 @@ outside_services:
     setting: calls.video.enabled
     default: "false"
   - name: GitHub
-    what: A capstone team's public commits, for a mentor's advice receipts.
+    what: >-
+      A capstone team's public repository, the one the team named: its commits, pull requests, issues,
+      files, checks and languages, for advice receipts, the team room and the GitHub tools in calls.
     when: >-
-      When someone on the team, its mentor or a teacher presses Refresh, at most
-      calls.advice.github-per-hour times an hour for the whole server.
+      When someone on the team, its mentor or a teacher opens or refreshes one of them, and, only with the
+      school's token, while a team's call runs (ship moments). Without a token Spring asks at most
+      calls.github.per-hour-without-token times an hour for the whole server.
     sent: >-
-      Spring, not the browser, asks api.github.com for the commits of the repository the team named.
-      No student's name or account is sent.
-    setting: calls.advice.github-per-hour
-    default: "50"
+      Spring, not the browser, asks api.github.com, with the school's token if the deployment has one
+      (github.api.token, never a student's). No student's name or account is sent. "Open as issue" sends
+      the person to github.com with the text filled in, and they see it before submitting it themselves.
+      The room TV may show a team's own GitHub Pages site in a sandboxed frame.
+    setting: calls.github.enabled
+    default: "true"
   - name: STUN servers
     what: Help two browsers in a built-in mesh call find a way to reach each other.
     when: >-
@@ -353,6 +358,19 @@ entries:
     retention: As long as the chat's history.
     how_to_delete: These are messages in the chat; whoever may delete a message in Messages may delete these.
 
+  - name: GitHub lines in a team's chat
+    kind: column
+    where: The team's chat
+    stores: ["chat-line standup", "chat-line review"]
+    fields:
+      - a student's standup (did, next, blocked), written from their own commits and edited before posting
+      - a review note on a line of a pull request, from a pull request walkthrough
+      - the "Shipped during this call" lines of a call's minutes, posted with the minutes
+    purpose: Keeps what a team shipped and what a mentor said about its code where the team already talks.
+    who_can_read: Everyone in the team's chat.
+    retention: As long as the chat's history.
+    how_to_delete: These are messages in the chat; whoever may delete a message in Messages may delete these.
+
   # ── Kept only in Spring's memory ───────────────────────────────────────────────────────────────────
   - name: Who is in a call
     kind: memory
@@ -611,20 +629,38 @@ entries:
     setting: calls.mentors.visit-minutes
     default: "20"
 
-  - name: A team's commits from GitHub
+  - name: What GitHub says about a team's repository
     kind: memory
     where: Spring's memory
-    stores: [memory AdviceGitHubBudget]
+    stores: [memory GitHubCache]
     fields:
-      - the recent commits of the team's public repository
-    purpose: Lets a team pick which commit acted on a mentor's advice.
-    who_can_read: The team, its mentors and staff.
-    retention: Kept for calls.advice.cache-minutes, then asked for again.
-    how_to_delete: Wait for it to pass.
-    setting: calls.advice.cache-minutes
+      - the public repository's description, default branch, homepage and languages
+      - its recent commits, pull requests with their changed files, issues and check results
+      - a file's text when someone opens a link to it
+      - the GitHub login GitHub shows on a commit or pull request
+    purpose: >-
+      Lets a team pick which commit acted on a mentor's advice, and shows the team's real work in the team
+      room and in its calls.
+    who_can_read: The team, its mentors and staff; in a call, its people. A room TV never shows a login.
+    retention: >-
+      Kept for calls.github.cache-minutes, then asked for again; a commit or file at a fixed version for
+      calls.github.immutable-hours. Never written to the database, and a Spring restart forgets it all.
+    how_to_delete: Wait for it to pass, or turn GitHub off with calls.github.enabled.
+    setting: calls.github.cache-minutes
     default: "10"
 
   # ── Kept in the visitor's own browser ──────────────────────────────────────────────────────────────
+  - name: Your GitHub login for standups
+    kind: browser
+    where: Your own browser's storage
+    stores: ["local-storage ocs-github-login"]
+    fields:
+      - the GitHub login you picked, so your standup starts from your own commits
+    purpose: Fills your standup without OCS keeping who you are on GitHub.
+    who_can_read: Only pages of this site in your browser. It is never sent to Spring.
+    retention: Until you change it or clear the browser's site data.
+    how_to_delete: Pick another login in the standup, or clear this site's data in your browser.
+
   - name: A TV's key
     kind: browser
     where: The TV's browser storage

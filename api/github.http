@@ -1,0 +1,52 @@
+### GitHub: what GitHub says about a capstone team's repo
+
+This file exercises the shared GitHub reader through its first route. See docs/github.md for the rules every
+GitHub feature follows (read only, public repos only, one budget) and every reason a route can answer.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords or tokens in this file. Sign in as a team student, the team's
+mentor or a teacher; anyone else is 403 NOT_ON_THE_TEAM.
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin` and
+`X-Origin: client`. Set `teamGroupId` to the id of a capstone team that saved its repo on the team room's Repo
+tab (the seed's "OCS Comm and Cap" saves `ocs-demo/comm-and-cap`).
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+
+### 1. Sign in
+
+# @name loginGitHub
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Whether GitHub features are on for call pages -> features.github and features.githubLive (booleans only)
+
+GET {{baseUrl}}/api/calls/settings
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 3. The team's repo -> 200 {groupId, repo, public, defaultBranch, description, homepage, hasPages, languages, pushedAt, asOf, stale}
+# 403 NOT_ON_THE_TEAM, 404 GITHUB_NO_REPO (no repo saved), 403 GITHUB_REPO_PRIVATE, 404 GITHUB_NOT_FOUND,
+# 503 GITHUB_BUSY or GITHUB_UNREACHABLE with Retry-After (and copy, stale: true, asOf when there was one),
+# 404 GITHUB_OFF (calls.github.enabled=false).
+
+GET {{baseUrl}}/api/github/repo/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. Asked again within calls.github.cache-minutes -> the same answer from the kept copy (GitHub isn't asked)
+
+GET {{baseUrl}}/api/github/repo/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json

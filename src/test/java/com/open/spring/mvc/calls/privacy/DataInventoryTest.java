@@ -195,6 +195,19 @@ class DataInventoryTest {
     }
 
     @Test
+    void gitHubIsAskedBySpringAloneAndWhatItSaysStaysInMemory() throws Exception {
+        DataInventory.OutsideService gitHub = sheet().outsideServices().stream()
+                .filter(service -> service.name().equals("GitHub")).findFirst().orElseThrow();
+        assertEquals("calls.github.enabled", gitHub.setting(), "one switch turns every GitHub feature off");
+        assertTrue(gitHub.sent().contains("api.github.com"), gitHub.sent());
+
+        DataInventory.Entry answers = sheet().entries().stream()
+                .filter(entry -> entry.stores().contains("memory GitHubCache")).findFirst().orElseThrow();
+        assertEquals("memory", answers.kind(), "GitHub's answers are never written to the database");
+        assertEquals("calls.github.cache-minutes", answers.setting());
+    }
+
+    @Test
     void anEntryWithNoRetentionIsRefused() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> DataInventory.parse(SampleSheets.withEntry(SampleSheets.ENTRY.replace("    retention: A day.\n", ""))));
