@@ -459,10 +459,13 @@ entries:
   - name: What a team's call shows from GitHub
     kind: memory
     where: Spring's memory, while the call runs
-    stores: [room-state walk, room-state site, room-state pair, room-state ship, tv-feed site, tv-feed ship]
+    stores: [room-state walk, room-state review, room-state site, room-state board, room-state pair, room-state ship, tv-feed walk, tv-feed site, tv-feed board, tv-feed pair, tv-feed ship]
     fields:
       - the pull request walkthrough's file and line, so someone who joins late lands in the same place
+      - the walkthrough's latest review notes (a file, a line and the words), each with its author's role, never a name
+      - the room TV's copy of the walkthrough's current hunk, about 12 lines around the line being talked about
       - the team's own site shown on the room TV, and the role of who started it
+      - the team's board on the room TV, as its column names, their counts and up to calls.board.tv-cards card titles a column, with no assignees
       - pair mode's order of drivers, whose turn it is and how long it has left
       - the call's last few ship moments (a pull request merged, its checks passing), with no GitHub logins
     purpose: Keeps everyone in a team's call, and the room's TV, on the same part of the team's real work.
@@ -545,6 +548,7 @@ entries:
     stores: [room-state code, tv-feed code, relay code]
     fields:
       - the code, its language and title
+      - for a file shared by its GitHub link, the repo, the path, the lines and the commit it was read at
       - who shares it
     purpose: Shows the code someone is sharing to latecomers and the room TV.
     who_can_read: The people in the call and the room TV.

@@ -261,6 +261,18 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.github.floor` | `5` | Requests GitHub must have left for a read a person is waiting for. |
 | `calls.github.background-floor` | `300` | Requests GitHub must have left for a background read, so people asking and AI grading keep room. |
 | `calls.github.background-without-token` | `false` | Lets background reads (live ship moments) run without a token, from the same 50. |
+| `calls.github.person-per-minute` | `20` | GitHub file and pull request reads one person may ask for in a minute; past it 429 `SLOW_DOWN` with `Retry-After` ([code-together.md](code-together.md)). |
+| `calls.github.file-max-kb` | `256` | The biggest file Code by link reads; a bigger one is 422 `GITHUB_FILE_TOO_BIG` with Open on GitHub. |
+| `calls.github.file-window-lines` | `300` | The most lines of a file Code by link sends, around the lines the link chose. |
+| `calls.github.pr-max-files` | `40` | The most files a pull request walkthrough shows; the rest are counted as `moreFiles`. |
+| `calls.github.patch-max-kb` | `64` | Where one file's patch is cut, at a line's end, with `truncated: true`. |
+| `calls.walk.min-interval-ms` | `300` | How often the presenter's place in a walkthrough may move; faster is 429 `SLOW_DOWN`. |
+| `calls.sites.enabled` | `true` | Our site on the TV. Off: the panel hides and its routes answer 404 `SITE_OFF`. |
+| `calls.sites.students` | `false` | Lets students put a site on the room TV too; teachers, moderators and the presenter on stage always may. Mort hasn't decided it, so students can't until a school turns it on. |
+| `calls.sites.extra-hosts` | blank | More hosts a TV may frame besides one-label `*.github.io` sites and `pages.opencodingsociety.com`, comma-separated, each exactly `host` or `host:port`. Plain `http` only for `localhost` and `127.0.0.1` entries, for test setups. |
+| `calls.sites.load-seconds` | `8` | How long a TV waits for a site to load before it keeps the room screen and the call says `SITE_CANT_FRAME`. |
+| `calls.board.tv-cards` | `6` | Card titles the room TV shows in each board column ("and 4 more" after them); never assignees or avatars. |
+| `calls.pair.minutes` | `7` | One driver's turn in pair mode. |
 | `github.api.token` (`GITHUB_API_TOKEN`) | blank | Optional: `GITHUB_API_TOKEN` (already used by AI grading) raises the limit from 50 to 5,000 requests an hour and turns on live ship moments. A fine-grained token with no repository permissions is enough. Sent only in the `Authorization` header, never logged or shown to a page; a token GitHub refuses makes every GitHub read answer `GITHUB_UNREACHABLE` until it is replaced. |
 | `github.api.base-url` (`GITHUB_API_BASE_URL`) | `https://api.github.com` | Where GitHub is read. A test setup may name a stand-in on this machine (`http://127.0.0.1:<port>` or `http://localhost:<port>`); any other address turns calls' GitHub reads off (AI grading still uses it). |
 | `matching.mentor-capacity` | `2` | The most teams match night gives one mentor ([match-night.md](match-night.md)). |
@@ -282,6 +294,13 @@ defaults in their fields; like the broadcasts keys they must not be added to `ap
 speaker is never anyone's account and never a moderator, and a door code is hashed, scoped to its rooms, expires and
 can be revoked; both need the moderator to tick that media releases are on file (400 `RELEASES_REQUIRED`).
 Mort hasn't decided either feature, so both switches stay off until a school turns them on.
+
+Code together's keys bind to their own beans in `mvc/calls/code/` with the defaults in their fields
+(`calls.github.person-per-minute` and the file and patch caps to `CallGitHubShareSettings`, `calls.walk.*`,
+`calls.sites.*`, `calls.board.*` and `calls.pair.*` to `CallWalkSettings`, `CallSiteSettings`, `CallBoardSettings`
+and `CallPairSettings`); like the broadcasts keys they must not be added to `application.properties`
+([code-together.md](code-together.md)). A room TV frames a site in a sandboxed frame with no camera or microphone,
+only from the hosts above, and only the call's own room TV shows it.
 
 The `calls.github.*` keys bind to `GitHubProperties`, with the defaults in its fields; like the broadcasts keys
 they must not be added to `application.properties`. Calls and the capstone tools read only public repos, through

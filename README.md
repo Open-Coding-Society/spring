@@ -309,6 +309,22 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.github.floor=5
 # calls.github.background-floor=300
 # calls.github.background-without-token=false
+# Code together (docs/code-together.md): code by GitHub link, pull request walkthroughs, the team's site and
+# board on the room TV, and pair mode. Their own beans, not CallsProperties: set one only to change it. Students
+# can't put a site on the TV until calls.sites.students is on (Mort hasn't decided it), and a TV frames only
+# *.github.io, pages.opencodingsociety.com and the calls.sites.extra-hosts entries.
+# calls.github.person-per-minute=20
+# calls.github.file-max-kb=256
+# calls.github.file-window-lines=300
+# calls.github.pr-max-files=40
+# calls.github.patch-max-kb=64
+# calls.walk.min-interval-ms=300
+# calls.sites.enabled=true
+# calls.sites.students=false
+# calls.sites.extra-hosts=
+# calls.sites.load-seconds=8
+# calls.board.tv-cards=6
+# calls.pair.minutes=7
 ```
 
 ### Personal AI keys and grading

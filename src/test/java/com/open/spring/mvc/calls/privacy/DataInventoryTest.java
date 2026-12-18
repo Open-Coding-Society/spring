@@ -31,11 +31,11 @@ class DataInventoryTest {
     private static final Pattern SETTING_IN_TEXT = Pattern.compile(
             "\\b((?:calls|mentor-hours|capstone|matching|calendar|courses)(?:\\.[a-z0-9-]+)+)");
 
-    // Sections the GitHub round's lanes add, listed on the sheet before they are built: code-together's walk, site
-    // and pair, github-showcase's ship. Each is excused from "on the sheet but not in the code" only while the code
-    // doesn't have it; once built it is checked like every other section, and the name can leave this list.
-    static final Set<String> PLANNED_SECTIONS = Set.of("room-state walk", "room-state site", "room-state pair",
-            "room-state ship", "tv-feed site", "tv-feed ship");
+    // Sections the GitHub round's lanes add, listed on the sheet before they are built: github-showcase's ship
+    // (code-together's walk, site and pair are built). Each is excused from "on the sheet but not in the code" only
+    // while the code doesn't have it; once built it is checked like every other section, and the name can leave
+    // this list.
+    static final Set<String> PLANNED_SECTIONS = Set.of("room-state ship", "tv-feed ship");
 
     private static DataInventory sheet;
     private static CallsCodeCatalog code;
