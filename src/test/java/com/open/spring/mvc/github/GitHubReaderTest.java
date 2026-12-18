@@ -188,6 +188,42 @@ class GitHubReaderTest {
     }
 
     @Test
+    void aBackgroundReadAsksAgainEachTimeWithItsETagSoAWatcherSeesAChangeAtOnce() {
+        stub.answer(REPO, request -> request.header("If-None-Match") == null
+                ? new GitHubStub.Answer(200, GitHubStub.pairs("ETag", "W/\"abc\""), GitHubStub.fixture("repo.json"), false)
+                : new GitHubStub.Answer(304, GitHubStub.pairs("ETag", "W/\"abc\""), null, false));
+        stub.answer(REPO + "/commits/" + SHA, 200, "commit.json");
+        GitHubReader reader = reader(TOKEN);
+
+        reader.repo(TEAM, Priority.BACKGROUND);
+        GitHubAnswer<GitHubData.Repo> again = reader.repo(TEAM, Priority.BACKGROUND);
+        assertEquals(2, stub.count(REPO), "a watcher's second look asks GitHub, within cache-minutes too");
+        assertEquals("W/\"abc\"", stub.asked.get(1).header("If-None-Match"), "with the ETag, so nothing new is a 304");
+        assertEquals("ocs-demo/comm-and-cap", again.value().fullName());
+        reader.repo(TEAM, Priority.ASKED);
+        assertEquals(2, stub.count(REPO), "a person waiting still gets the kept copy");
+
+        reader.commit(TEAM, SHA, Priority.BACKGROUND);
+        reader.commit(TEAM, SHA, Priority.BACKGROUND);
+        assertEquals(1, stub.count(REPO + "/commits/" + SHA), "what can't change is never asked for again");
+    }
+
+    @Test
+    void commitsReadALaterPageWithGitHubsPageParameter() {
+        stub.answer(REPO + "/commits?per_page=100&sha=main", 200, "commits.json");
+        stub.answer(REPO + "/commits?per_page=100&page=2&sha=main", 200, "commits.json");
+        GitHubReader reader = reader("");
+
+        reader.commits(TEAM, "main", null, 100, 1, Priority.ASKED);
+        reader.commits(TEAM, "main", null, 100, 2, Priority.ASKED);
+        reader.commits(TEAM, "main", null, 100, 0, Priority.ASKED);
+
+        assertEquals(1, stub.count(REPO + "/commits?per_page=100&sha=main"),
+                "page 1, or less, is the same address with no page parameter, so the second read is its copy");
+        assertEquals(1, stub.count(REPO + "/commits?per_page=100&page=2&sha=main"));
+    }
+
+    @Test
     void anAnswerSaysWhetherItIsTheCopyKeptFromAnEarlierRead() {
         stub.answer(REPO, request -> request.header("If-None-Match") == null
                 ? new GitHubStub.Answer(200, GitHubStub.pairs("ETag", "W/\"abc\""), GitHubStub.fixture("repo.json"), false)

@@ -48,9 +48,10 @@ kept copy (`cached`):
 | a file's contents at a ref (text, or binary with no text) | `/repos/{o}/{r}/contents/{path}?ref=` | immutable-hours at a whole sha |
 
 A copy older than `calls.github.cache-minutes` is asked for again with its `ETag`; GitHub's 304 confirms it
-without sending it again. A commit or file at a whole sha can't change, so it is kept `calls.github.immutable-hours`.
-At most `calls.github.cache-entries` answers are kept (the least recently used go first), and never more than
-64 MB.
+without sending it again. A background read (a watcher looking for what changed) never takes a kept copy that can
+change: it always asks with the `ETag`, so an unchanged answer is a 304. A commit or file at a whole sha can't
+change, so it is kept `calls.github.immutable-hours`. At most `calls.github.cache-entries` answers are kept (the
+least recently used go first), and never more than 64 MB.
 
 ## The budget and its priorities
 

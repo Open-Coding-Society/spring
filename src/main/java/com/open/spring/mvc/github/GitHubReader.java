@@ -44,6 +44,7 @@ public class GitHubReader {
     // When GitHub can't be reached, a page waits a minute before asking again.
     private static final int UNREACHABLE_RETRY_SECONDS = 60;
     private static final int MOST_PER_PAGE = 100;
+    private static final int MOST_PAGES = 100;
     private static final Set<String> STATES = Set.of("open", "closed", "all");
     private static final Set<String> SORTS = Set.of("created", "updated");
 
@@ -86,7 +87,14 @@ public class GitHubReader {
     /** The latest commits (on branch, or the default branch when null), since a time when given, newest first. */
     public GitHubAnswer<List<GitHubData.Commit>> commits(GitHubRepoRef repo, String branch, Instant since, int perPage,
             Priority priority) {
-        String query = "?per_page=" + perPage(perPage) + (branch == null ? "" : "&sha=" + GitHubPaths.encode(GitHubPaths.ref(branch)))
+        return commits(repo, branch, since, perPage, 1, priority);
+    }
+
+    /** One page of those commits, from 1 (GitHub's page parameter; the first page's address has none). */
+    public GitHubAnswer<List<GitHubData.Commit>> commits(GitHubRepoRef repo, String branch, Instant since, int perPage,
+            int page, Priority priority) {
+        String query = "?per_page=" + perPage(perPage) + (page(page) == 1 ? "" : "&page=" + page(page))
+                + (branch == null ? "" : "&sha=" + GitHubPaths.encode(GitHubPaths.ref(branch)))
                 + (since == null ? "" : "&since=" + GitHubPaths.encode(since.toString()));
         return inPublicRepo(repo, priority, repo.path() + "/commits" + query, false, GitHubData.Commit::list);
     }
@@ -175,7 +183,9 @@ public class GitHubReader {
         if (!on()) {
             throw new GitHubException(GitHubException.Code.OFF);
         }
-        Optional<GitHubCache.Entry> fresh = cache.fresh(address);
+        // A person waiting gets the copy kept for cache-minutes. A background read (a watcher looking for what
+        // changed) always asks again with its ETag, so an unchanged answer is a 304; what can't change is kept.
+        Optional<GitHubCache.Entry> fresh = cache.fresh(address).filter(entry -> priority == Priority.ASKED || entry.immutable());
         if (fresh.isPresent()) {
             return answer(fresh.get(), true);
         }
@@ -279,6 +289,11 @@ public class GitHubReader {
 
     private static int perPage(int perPage) {
         return Math.max(1, Math.min(MOST_PER_PAGE, perPage));
+    }
+
+    // GitHub's pages count from 1; a page past MOST_PAGES is never asked for.
+    private static int page(int page) {
+        return Math.max(1, Math.min(MOST_PAGES, page));
     }
 
     private static int number(int number) {

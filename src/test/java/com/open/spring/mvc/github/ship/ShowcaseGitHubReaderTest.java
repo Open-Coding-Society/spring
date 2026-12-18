@@ -2,7 +2,6 @@ package com.open.spring.mvc.github.ship;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Clock;
@@ -26,8 +25,8 @@ import com.open.spring.mvc.github.GitHubStub;
 
 /**
  * The showcase reads through the kit's own GitHubReader (its cache, ETags and budget), here in front of a stand-in
- * GitHub: the default branch's commits, closed pull requests and a head's checks. Until the reader reads pages of
- * commits, readsPages() says so and a second page is never asked for. githubShip follows githubLive's rule.
+ * GitHub: the default branch's commits, closed pull requests and a head's checks, and later pages of commits for
+ * the timelapse. githubShip follows githubLive's rule.
  */
 class ShowcaseGitHubReaderTest {
 
@@ -65,11 +64,12 @@ class ShowcaseGitHubReaderTest {
     }
 
     @Test
-    void untilTheReaderReadsPagesOnlyTheFirstPageIsAskedFor() {
+    void theTimelapseReadsLaterPagesOfCommits() {
+        gitHub.answer(PATH + "/commits?per_page=100&page=2", 200, "commits.json");
         ShowcaseGitHubReader reader = reader("");
-        assertFalse(reader.readsPages());
-        assertThrows(IllegalArgumentException.class, () -> reader.commits(REPO, null, null, 100, 2, Priority.ASKED));
-        assertTrue(gitHub.asked.isEmpty());
+        assertTrue(reader.readsPages());
+        assertFalse(reader.commits(REPO, null, null, 100, 2, Priority.ASKED).value().isEmpty());
+        assertEquals(1, gitHub.count(PATH + "/commits?per_page=100&page=2"));
     }
 
     @Test

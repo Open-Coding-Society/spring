@@ -253,7 +253,7 @@ broadcasts, need `calls.media=galene`; under mesh the TV still shows the room's 
 | `calls.mentors.max-visits` | `1` | Visits one mentor may have open at once; more is 409 `TOO_MANY_VISITS`. |
 | `calls.advice.max-commits` | `50` | The latest commits one advice refresh reads (at most 100) ([advice-receipts.md](advice-receipts.md)). |
 | `calls.github.enabled` | `true` | One switch for every GitHub feature ([github.md](github.md)). Off: Spring asks GitHub nothing, pages hide their GitHub parts and GitHub routes answer 404 `GITHUB_OFF`. |
-| `calls.github.cache-minutes` | `10` | How long an answer from GitHub is used before GitHub is asked again, with its ETag. Answers stay in Spring's memory only. |
+| `calls.github.cache-minutes` | `10` | How long an answer from GitHub is used before GitHub is asked again, with its ETag; a background read (a watcher looking for changes) always asks again. Answers stay in Spring's memory only. |
 | `calls.github.immutable-hours` | `24` | How long a commit or a file read at a whole sha is kept. |
 | `calls.github.cache-entries` | `2000` | The most answers kept; the least recently used go first. A restart forgets them all. |
 | `calls.github.max-answer-kb` | `1024` | The biggest answer read; a bigger one is 502 `GITHUB_TOO_LARGE`. |

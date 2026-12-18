@@ -58,9 +58,9 @@ request's title is cut at 72 characters with an ellipsis.
 Team names, pull request numbers and titles only: no login, no author, no avatar. A busy or unreachable GitHub
 skips a look (the next look catches up); a repo that went private or missing ends the watch.
 
-**The reader's copy.** The reader answers any read from its copy for `calls.github.cache-minutes`, background reads
-included, so until the kit revalidates background reads every time (with their ETag: a 304 costs nothing new) a
-moment can show up to `cache-minutes` late. The watcher needs nothing else from the kit for that.
+**The reader's copy.** A person waiting gets the reader's copy for `calls.github.cache-minutes`, but a background
+read never does: the watcher's looks always ask again with their ETag (an unchanged answer is a 304, which costs
+nothing new), so a moment shows on the first look after it happens, never `cache-minutes` late.
 
 ## Ready for Night at the Museum?
 

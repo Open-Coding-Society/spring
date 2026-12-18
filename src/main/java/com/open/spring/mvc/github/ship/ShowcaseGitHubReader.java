@@ -12,10 +12,7 @@ import com.open.spring.mvc.github.GitHubData;
 import com.open.spring.mvc.github.GitHubReader;
 import com.open.spring.mvc.github.GitHubRepoRef;
 
-/**
- * The showcase's reads, as the kit's GitHubReader makes them. The reader's commit list has no page yet, so
- * readsPages() is false and the timelapse reads its first page only (docs/github-showcase.md, "Pages").
- */
+/** The showcase's reads, as the kit's GitHubReader makes them. */
 @Component
 public class ShowcaseGitHubReader implements ShowcaseGitHub {
 
@@ -39,7 +36,7 @@ public class ShowcaseGitHubReader implements ShowcaseGitHub {
 
     @Override
     public boolean readsPages() {
-        return false;
+        return true;
     }
 
     @Override
@@ -50,10 +47,7 @@ public class ShowcaseGitHubReader implements ShowcaseGitHub {
     @Override
     public GitHubAnswer<List<GitHubData.Commit>> commits(GitHubRepoRef repo, String branch, Instant since, int perPage, int page,
             Priority priority) {
-        if (page != 1) {
-            throw new IllegalArgumentException("GitHubReader reads the first page of commits only");
-        }
-        return reader.commits(repo, branch, since, perPage, priority);
+        return reader.commits(repo, branch, since, perPage, page, priority);
     }
 
     @Override
