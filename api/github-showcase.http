@@ -1,0 +1,76 @@
+### GitHub showcase: Ready for Night at the Museum and built in public
+
+This file exercises the showcase's routes. See docs/github-showcase.md for ship moments (they come in the room
+state section "ship" and the TV feed, with no route of their own), the checklist's items and the timelapse's
+weeks, and docs/github.md for every reason a GitHub route can answer.
+
+Install the **REST Client** extension in VS Code and select the `local` environment. Configure the same
+`baseUrl`, `adminUid`, and `adminPassword` variables used by `toolchain.http` in the Git-ignored
+`.vscode/settings.json`. Never put passwords or tokens in this file. Sign in as a team student, the team's
+mentor or a teacher for the team routes (anyone else is 403 NOT_ON_THE_TEAM), and as a teacher or admin for the
+classroom TV's switch (anyone else is 403 NOT_ALLOWED).
+
+The routes only answer requests that look like they come from an OCS page, so each one sends `Origin` and
+`X-Origin: client`. Set `teamGroupId` to the id of a capstone team that saved its repo on the team room's Repo
+tab (the seed's "OCS Comm and Cap" saves `ocs-demo/comm-and-cap`), and `course` to its class.
+
+@pageOrigin = http://localhost:4500
+@teamGroupId = 1
+@course = CSA
+
+### 1. Sign in
+
+# @name loginShowcase
+POST {{baseUrl}}/authenticate
+Content-Type: application/json
+Accept: application/json
+
+{
+  "uid": "{{adminUid}}",
+  "password": "{{adminPassword}}"
+}
+
+### 2. Which showcase parts are on -> features.githubShip (live ship moments), features.githubReady, features.githubTimelapse
+
+GET {{baseUrl}}/api/calls/settings
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 3. Ready for Night at the Museum? -> 200 {groupId, repo, passed, total, items: [{id, ok, detail}], asOf, stale}
+# items in order: readme, description, homepage, checks {state, branch, failing}, pushed {days}, pulls {number, days, count}.
+# 403 NOT_ON_THE_TEAM, 404 GITHUB_NO_REPO, 403 GITHUB_REPO_PRIVATE, 404 GITHUB_NOT_FOUND, 404 GITHUB_OFF,
+# 503 GITHUB_BUSY or GITHUB_UNREACHABLE with Retry-After (and the team's last checklist as copy, stale: true).
+
+GET {{baseUrl}}/api/github/ready/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 4. The team's commits by week -> 200 {groupId, team, since, from, weeks: [{start, commits}], commits, merged, partial, asOf, stale}
+# Kept calls.github.timelapse-hours; asked again within that, the same answer comes from the kept copy.
+
+GET {{baseUrl}}/api/github/timelapse/{{teamGroupId}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 5. Whether the class's TV shows the built-in-public slide -> 200 {course, on} (teachers and admins)
+# 403 NOT_ALLOWED for anyone else, 404 COURSE_NOT_FOUND for a class that isn't set up.
+
+GET {{baseUrl}}/api/github/timelapse/course/{{course}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Accept: application/json
+
+### 6. Turn the slide on for the class -> 200 {course, on: true}; {"on": false} turns it off. A restart turns it off.
+
+PUT {{baseUrl}}/api/github/timelapse/course/{{course}}
+Origin: {{pageOrigin}}
+X-Origin: client
+Content-Type: application/json
+Accept: application/json
+
+{
+  "on": true
+}
