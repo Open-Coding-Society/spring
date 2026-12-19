@@ -228,6 +228,8 @@ in the content don't draw and stay out. Test: `AssignmentAiGradingGameRunnerTest
 
 `AiGradingRouter` uses the first **valid** answer. It uses the same order for grading,
 rubrics, hints, chat, reviews and other text generation.
+See the [AI model architecture guide](ai-model-architecture.md) for the two clients,
+how to change provider versus model order, and the response Grading HUB expects from OCS Intelligence.
 
 | Request | Provider order |
 | --- | --- |

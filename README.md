@@ -50,6 +50,7 @@ The site is build on Springboot.  The project is primarly used to store and retr
 - [Group chat architecture guide](docs/group-chat-architecture.md) — explains groups and group chat: the REST routes, the STOMP WebSocket on port 8589, S3 message storage, a diagram, known issues, and `api/groups.http`.
 - [Toolchain architecture guide](docs/toolchain-architecture.md) — explains Setup, Scoring, Help, the interactive local agent, report-upload versus station-check flows, API routes, and persistence.
 - [Announcement architecture guide](docs/announcement-architecture.md) — a small example of the five standard parts (REST controller, entity, JPA repository, service, table initializer), with its routes, a diagram, and `api/announcement.http`.
+- [AI model architecture guide](docs/ai-model-architecture.md) — how chat, hints, reviews and grading share providers, how fallback works, and how to add or change a model. Start with [AI model configuration](#ai-model-configuration).
 - [Grading architecture guide](docs/grading-architecture.md) — AI and manual grades, revisions, student petitions, closing an assignment, and teacher reviews. Try the routes with [api/grading.http](api/grading.http).
 - [UI Builder architecture guide](docs/ui-builder-architecture.md) — how Spring stores, checks, publishes and shares the Pages UI Builder's page documents: who may edit and see a page, the row lock and versions, the routes, the tables, known issues, and `api/ui-builder.http`.
 - [Lesson feedback architecture guide](docs/lesson-feedback-architecture.md) — students' two-step ratings of a team-taught lesson, locked ratings, homework that waits for feedback, and the teachers' live Lesson Summary. Try the routes with [api/lessonfeedback.http](api/lessonfeedback.http).
@@ -82,7 +83,7 @@ Java 21 or higher is requirement using VSCode tooling.
 ./mvnw spring-boot:run # Run
 ```
 
-**Key Files:** Java source (`src/main/java/...`) | templates and application.properties (`src/main/resources/templates/...`)
+**Key Files:** [Java source](src/main/java/) | [Templates](src/main/resources/templates/) | [application.properties](src/main/resources/application.properties)
 
 ### Configuration Requirements
 
@@ -118,6 +119,52 @@ A new local database is empty, and the app does not create most tables itself (`
 4. Run `python3 scripts/db_migrate.py init` and answer `y`. This resets only your local SQLite file.
 5. Start the app with `./mvnw spring-boot:run`.
 
+### AI model configuration
+
+Spring runs without AI keys. Toolchain and GameBuilder chat, lesson hints, setup reviews,
+rubrics and grading all use the same providers. **One working provider key is enough to start.**
+
+**1. Choose a provider.** Put its key in the [`.env` file](#env-files) at the repository
+root or in the Spring server's environment. Leave unused keys unset. The default endpoints
+and models live in [application.properties](src/main/resources/application.properties).
+
+| Provider | Server key | Defaults in `application.properties` | Optional overrides |
+| --- | --- | --- | --- |
+| OCS Intelligence (house) | `AI_HOUSE_API_KEY` | `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` | `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS` |
+| Gemini | `GEMINI_API_KEY` | `gemini.api.url` includes the model ID | `GEMINI_API_URL` |
+| Groq | `GROQ_API_KEY` | `groq.api.url`, `groq.grading-model` | `GROQ_SERVER`, `GROQ_GRADING_MODEL` |
+
+Leave the overrides **unset** unless you want to [change a model or endpoint](docs/ai-model-architecture.md#add-or-change-a-model).
+For OCS, `AI_HOUSE_MODELS` takes `primary` or `primary,backup`. Despite its name,
+`GROQ_GRADING_MODEL` applies to chat and other tasks too. Setting it blank disables Groq.
+
+**2. Restart Spring or redeploy the server.** For OCS Intelligence, an admin can check
+**AI queue → Night grading** (`/mvc/synergy/ai-queue`). **Test connection** lists models;
+**Send test prompt** checks that the house server can answer. Saved settings override
+the defaults, including **None**, which disables the house provider. The night schedule
+does not need to be enabled to use OCS.
+
+**3. Test with chat.** In VS Code REST Client, run **1. Authentication** then
+**3. Station Helper chat** in [api/cspathway.http](api/cspathway.http). Use an account
+without personal keys to test the server configuration. Expect HTTP 200 with an `answer`.
+Check `served by=` on the `AI route task=chat` line in the Spring console to see which
+provider answered (`house`, `system/gemini` or `system/groq`). A fallback may have answered
+instead of your first choice.
+
+**How Spring chooses a provider**
+
+- Live requests try the signed-in user's Gemini and Groq keys first, then **OCS Intelligence
+  → system Gemini → system Groq**. Missing keys are skipped. For example, a teacher
+  regrading a submission uses the teacher's keys, not the student's.
+- Scheduled work and batches, even manually started queues, use only the school providers.
+
+**Optional: personal keys.** Teachers and students can connect Gemini or Groq in Profile.
+To store those keys or a house key entered in the admin UI, generate `AI_KEY_ENCRYPTION_KEY`
+once with `openssl rand -base64 32`. Keep it private, back it up separately and reuse it
+on every instance. It is not needed for server keys supplied through the environment.
+See [personal key setup and diagnostics](docs/personal-ai-keys.md) for storage requirements,
+key validation and troubleshooting.
+
 ## Run Project
 
 - Play or click entry point is Main.java, look for Run option in code.  This eanbles Springboot to build and load.
@@ -145,7 +192,7 @@ The `.env` file provides local environment-specific configuration that overrides
 **Example .env setup for local development:**
 
 Supply credentials for the features you use; they are not all required to start Spring.
-The same AI settings apply in production, using either `.env` or runtime environment variables.
+See [AI model configuration](#ai-model-configuration) to choose and test a provider.
 
 ```bash
 # Default password for seed users and resets (overrides person.default-password)
@@ -186,20 +233,16 @@ MY_EMAIL=jmort1021@gmail.com
 jwt.cookie.secure=false
 jwt.cookie.same-site=Lax
 
-# Reference Points (optional): set only to change the defaults in application.properties
-# GEMINI_API_URL=your-gemini-generate-url
-# GROQ_SERVER=your-groq-chat-completions-url
+# Pages bot (optional overrides)
 # PAGES_BOT_UID=pages-bot
 # PAGES_BOT_EMAIL=pages-bot@example.com
 
-# Shared AI API keys (required only for the corresponding system AI features)
-# OCS Intelligence: leave blank to skip it and use the cloud fallbacks
-AI_HOUSE_API_KEY=
-GEMINI_API_KEY=your-gemini-api-key-here
-# Final system grading fallback; personal Groq keys do not require this key
-GROQ_API_KEY=your-groq-key-here
-# Set only to change the default Groq model (groq.grading-model in application.properties)
-# GROQ_GRADING_MODEL=your-groq-model-id
+# AI providers: uncomment and fill in only the keys you use
+# AI_HOUSE_API_KEY=
+# GEMINI_API_KEY=
+# GROQ_API_KEY=
+# Only for keys saved through Profile or the admin UI (generate once, keep across deployments)
+# AI_KEY_ENCRYPTION_KEY=
 
 # Keys/Tokens (required only for the corresponding features)
 # GitHub Reference Points
@@ -208,9 +251,6 @@ GITHUB_API_TOKEN=your-github-token-here
 # GITHUB_API_BASE_URL=your-github-api-base-url
 GIST_TOKEN=your-github-gist-token-here
 GIST_TOKEN_ENCRYPTION_KEY=your-encryption-token
-# Personal AI key storage: permanent Base64-encoded 32-byte key
-# Generate once with openssl rand -base64 32; preserve it across deployments
-AI_KEY_ENCRYPTION_KEY=replace-with-your-permanent-base64-encoded-32-byte-key
 # Bot Password
 PAGES_BOT_PASSWORD=replace-with-a-strong-local-password
 
@@ -244,46 +284,6 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 # calls.enabled=true
 ```
 
-### Personal AI keys and grading
-
-- Spring uses one order for AI grading, rubrics, chat and other text generation. Live
-  requests try the signed-in user's Gemini, then their Groq, then **OCS Intelligence →
-  system Gemini → system Groq**. Teachers and students can connect their own keys in
-  Profile. A teacher regrading a student's work never uses the student's keys.
-- Scheduled work, backlog and manually started queue runs use only the three school
-  options. OCS Intelligence can also answer during the day when night grading is off.
-  See [provider fallback](docs/grading-architecture.md#provider-fallback).
-- For OCS Intelligence, set **only `AI_HOUSE_API_KEY`** in the Spring server's `.env`.
-  The preset, endpoint and primary/backup models come from `ai.house.default-preset`,
-  `ai.house.ocs.url` and `ai.house.ocs.models` in [application.properties](src/main/resources/application.properties).
-  Set `AI_HOUSE_PRESET`, `AI_HOUSE_URL` or `AI_HOUSE_MODELS` only to override the defaults.
-  Saved **AI queue → Night grading** settings take precedence, including **None**.
-  After redeploying, check that tab as an admin and click **Test connection**, then
-  **Send test prompt**. A missing OCS key logs `house:key_missing` and skips to system Gemini.
-- `AI_KEY_ENCRYPTION_KEY` encrypts personal keys and the house API key saved in the UI. Generate it once
-  with `openssl rand -base64 32`, store it securely, and use the same value on every Spring
-  instance. Back it up separately from the database. Replacing or losing it makes existing
-  encrypted keys unreadable and requires users to reconnect.
-- Spring creates `ai_connections` at startup independently of Hibernate's `ddl-auto=none`.
-  The database account needs permission to create the table and select, insert, update,
-  and delete its rows. No database reset is needed to enable personal keys.
-- Saving personal keys requires a valid encryption key, accessible storage, a configured
-  provider model, and successful provider key validation. A missing/invalid encryption key
-  or unavailable storage disables personal-key access; it does **not** prevent submission
-  uploads or grading with configured system keys. If grading fails, the submission stays
-  saved for manual review.
-- `GROQ_GRADING_MODEL` changes the model for both personal and shared Groq requests. Set it
-  only to change the default model, `groq.grading-model` in `application.properties`. Use a
-  supported model ID with access and quota for the intended accounts. Setting it explicitly
-  blank disables Groq generation and personal Groq connections.
-- `GROQ_SERVER` and `GEMINI_API_URL` change the Groq and Gemini endpoints (`groq.api.url`,
-  `gemini.api.url`) for personal and system requests; set them only to change the defaults in
-  `application.properties`. Key validation for each uses `/models` under the same API base.
-- After deployment/restart, an authenticated `GET /api/ai-connections` should report
-  `available: true` and `modelConfigured: true` for the intended providers. This confirms
-  local configuration/storage readiness, not live model access or quota.
-
-See [Personal AI grading keys](docs/personal-ai-keys.md) for routing, deployment, and testing.
 The legacy `GAMIFY_API_URL` and `GAMIFY_API_KEY` names are not consumed by the current
 Spring implementation and are not required.
 
