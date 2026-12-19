@@ -226,18 +226,19 @@ in the content don't draw and stay out. Test: `AssignmentAiGradingGameRunnerTest
 
 ## Provider fallback
 
-`AiGradingRouter` uses the first **valid** answer. It uses the same order for grading,
-rubrics, hints, chat, reviews and other text generation.
+`AiGradingRouter` uses the first **valid** answer. The action selects the order.
 See the [AI model architecture guide](ai-model-architecture.md) for the two clients,
 how to change provider versus model order, and the response Grading HUB expects from OCS Intelligence.
 
 | Request | Provider order |
 | --- | --- |
-| Live action: submit or revise outside the night window, AI Regrade, individual Grade now, review evaluation, teacher creating or regenerating a rubric | Requester's Gemini → requester's Groq → OCS Intelligence → system Gemini → system Groq |
+| Individual action: submit or revise outside the night window, AI Regrade, Grade now, review evaluation, teacher creating or regenerating a rubric | Requester's Gemini → requester's Groq → OCS Intelligence → system Gemini → system Groq |
+| Pages **Re-run AI grading** (including retry) and [Check similarity](similarity-scan.md) | OCS Intelligence → system Gemini → system Groq → requester's Gemini → requester's Groq |
 | No personal keys, scheduled work, automatic rubrics, daytime queue, night pass, bulk repair or FRQ batch | OCS Intelligence → system Gemini → system Groq |
 
 The requester is the authenticated person acting now, not the submission owner, group or a
-user ID in a request body. This also applies to [teacher-requested similarity scans](similarity-scan.md).
+user ID in a request body. Pages sends each filtered batch item to the batch route, even
+if there is just one. Each item or similarity pair starts fresh with school providers.
 `generate(prompt, requester, readAnswer)` takes **null** for system work, even if a teacher
 clicked **Run queue now** or **Run night pass now**. Neither batch reads anyone's personal keys.
 
@@ -291,6 +292,7 @@ Every route requires a signed-in account.
 | POST | `/api/submissions/grade/{id}?grade&feedback&revision` | grader | | `GradingResponse` |
 | DELETE | `/api/submissions/grade/{id}?revision` | grader | | `GradingResponse` |
 | POST | `/api/submissions/ai-grade/{id}` | grader | | `GradingResponse` |
+| POST | `/api/submissions/ai-grade/batch/{id}` | grader | one dashboard batch item, school first | `GradingResponse` |
 | POST | `/api/submissions/submit/{assignmentId}` | submitter | `SubmitAssignmentDto` | submission; a resubmit revises the existing one |
 | PUT | `/api/submissions/{id}` | submitter | multipart content | submission |
 | GET | `/api/submissions/{id}/grading-history` | grader or submitter | | `GradingHistoryResponse` |

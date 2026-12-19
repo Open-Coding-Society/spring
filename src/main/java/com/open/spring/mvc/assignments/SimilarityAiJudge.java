@@ -14,7 +14,7 @@ import com.open.spring.mvc.person.Person;
 
 /**
  * Asks the AI whether two submissions were copied, through the same AiGradingRouter path as grading:
- * the requesting teacher's keys, then OCS Intelligence, then the school's keys. Only the
+ * OCS Intelligence, then system keys, then the requesting teacher's keys. Only the
  * two normalized texts are sent, never a name. A reply that isn't the expected JSON gives no
  * verdict rather than an error, so one bad answer doesn't stop a scan.
  */
@@ -45,7 +45,7 @@ class SimilarityAiJudge {
      */
     Optional<Verdict> judge(Person teacher, String textA, String textB) {
         try {
-            return router.generate(AiPrompt.json(prompt(textA, textB)), teacher, text -> {
+            return router.generate(AiPrompt.json(prompt(textA, textB)), teacher, AiGradingRouter.Order.SCHOOL_FIRST, text -> {
                 Optional<Verdict> verdict = parse(text);
                 if (verdict.isEmpty()) throw new AiProviderFailure.InvalidAnswer("Invalid similarity verdict.");
                 return verdict;

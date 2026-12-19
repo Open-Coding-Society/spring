@@ -49,11 +49,12 @@ not a final gradebook entry.
    grading quality. The night schedule need not be enabled.
 3. **Grading HUB team:** Use an open test assignment with a known rubric and
    readable synthetic work. Start with one component and no manual override.
-   As a teacher without personal AI keys, use **AI Regrade** or
-   `POST /api/submissions/ai-grade/{submissionId}`. This reaches House first
-   without changing the normal routing policy.
+   Filter the dashboard to that submission and use **Re-run AI grading**.
+   Each `POST /api/submissions/ai-grade/batch/{submissionId}` tries House
+   first even with personal keys connected. Individual **AI Regrade** remains
+   personal-first.
 4. **Both teams:** Match the submission ID in the `AI route` line to the
-   grade outcome for that revision. Require `task=grading`, `result=served by=house`
+   grade outcome for that revision. Require `task=grading`, `mode=school_first`, `result=served by=house`
    and `AI_GRADE_APPLIED`. Read the stored grade and feedback. A model list,
    a test prompt, HTTP 200 or a grade served by Gemini or Groq is not a pass.
 
@@ -133,8 +134,9 @@ Only send the extension to a service that supports it.
 ## Moving model fallback without losing provider fallback
 
 1. **Today:** Keep the configured IDs and Spring's existing retries while
-   validating both milestones. Live requests try the requester's personal
-   providers before House; background jobs start at House.
+   validating both milestones. Individual actions try personal keys first.
+   Dashboard batch regrades and similarity scans try all school providers before
+   personal keys. Scheduled jobs and server queues never read personal keys.
 2. **During rollout:** OCS publishes the stable alias alongside the existing IDs.
    Test it on a separate deployment with one ID and no Spring-side backup.
    Compare grade validity, teacher review, chat quality and latency against

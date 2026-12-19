@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
+import com.open.spring.mvc.aiconnections.AiGradingRouter;
 import com.open.spring.mvc.aiconnections.AiHouseSettingsRepository;
 import com.open.spring.mvc.person.Person;
 
@@ -44,6 +45,10 @@ public class SubmissionAiGrader {
 
     /** All provider attempts share one revision and produce at most one grade write. */
     public GradingResult grade(AssignmentSubmission submission, Person requester) {
+        return grade(submission, requester, AiGradingRouter.Order.PERSONAL_FIRST);
+    }
+
+    GradingResult grade(AssignmentSubmission submission, Person requester, AiGradingRouter.Order order) {
         int revision = submission.currentRevision();
         SubmissionGradingState before = gradingService.currentState(submission.getId()).orElse(null);
         if (before == null) {
@@ -52,7 +57,7 @@ public class SubmissionAiGrader {
         if (before.closed()) {
             return GradingResult.of(GradingOutcome.ASSIGNMENT_CLOSED, before);
         }
-        AssignmentAiGradingService.GradeResult result = callAi(submission, requester);
+        AssignmentAiGradingService.GradeResult result = callAi(submission, requester, order);
         if (!result.isGraded()) {
             return new GradingResult(failureOutcome(result),
                     gradingService.currentState(submission.getId()).orElse(null), result.message());
@@ -92,16 +97,19 @@ public class SubmissionAiGrader {
         if (target.refusal() != null) {
             return GradeReviewService.ReviewResult.of(target.refusal());
         }
-        AssignmentAiGradingService.GradeResult result = callAi(target.submission(), teacher);
+        AssignmentAiGradingService.GradeResult result = callAi(target.submission(), teacher, AiGradingRouter.Order.PERSONAL_FIRST);
         if (!result.isGraded()) {
             return new GradeReviewService.ReviewResult(failureOutcome(result), target.review(), null, result.message());
         }
         return reviewService.recordAiEvaluation(reviewId, teacher, result);
     }
 
-    private AssignmentAiGradingService.GradeResult callAi(AssignmentSubmission submission, Person requester) {
+    private AssignmentAiGradingService.GradeResult callAi(AssignmentSubmission submission, Person requester,
+            AiGradingRouter.Order order) {
         try {
-            return aiGradingService.grade(submission, requester);
+            return order == AiGradingRouter.Order.SCHOOL_FIRST
+                    ? aiGradingService.grade(submission, requester, order)
+                    : aiGradingService.grade(submission, requester);
         } catch (Exception e) {
             logger.warn("AI grading failed submission={} failureType={}", submission.getId(), e.getClass().getSimpleName());
             return AssignmentAiGradingService.GradeResult.failed("The AI grade could not be completed.");

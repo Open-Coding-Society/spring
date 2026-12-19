@@ -1,5 +1,6 @@
 package com.open.spring.mvc.assignments;
 
+import static com.open.spring.mvc.aiconnections.AiGradingRouter.Order.PERSONAL_FIRST;
 import static com.open.spring.mvc.assignments.AssignmentCreatorFixtures.assignment;
 import static com.open.spring.mvc.assignments.AssignmentCreatorFixtures.student;
 import static com.open.spring.mvc.assignments.AssignmentCreatorFixtures.submission;
@@ -191,7 +192,7 @@ class AssignmentSubmissionManualGradeTest {
 
     @Test
     void anAiRegradeOfAnOverriddenSubmissionSucceedsAndKeepsTheManualGrade() {
-        when(aiGrader.grade(ownedSubmission, mort))
+        when(aiGrader.grade(ownedSubmission, mort, PERSONAL_FIRST))
                 .thenReturn(GradingResult.of(GradingOutcome.MANUAL_OVERRIDE_KEPT, state(1, 0.8, 0.5, 0.8)));
 
         ResponseEntity<?> response = controller.aiGradeSubmission(100L, register(mort, "ROLE_TEACHER"));
@@ -206,7 +207,7 @@ class AssignmentSubmissionManualGradeTest {
     void theAiGraderGetsTheLoadedAssignmentNotALazyProxy() {
         Assignment loaded = assignment(10L, "pilot", creator);
         when(assignmentRepo.findById(10L)).thenReturn(Optional.of(loaded));
-        when(aiGrader.grade(any(), same(mort))).thenReturn(GradingResult.of(GradingOutcome.AI_GRADE_APPLIED, state(1, 0.6, 0.6, null)));
+        when(aiGrader.grade(any(), same(mort), eq(PERSONAL_FIRST))).thenReturn(GradingResult.of(GradingOutcome.AI_GRADE_APPLIED, state(1, 0.6, 0.6, null)));
 
         controller.aiGradeSubmission(100L, register(mort, "ROLE_TEACHER"));
 
@@ -216,7 +217,7 @@ class AssignmentSubmissionManualGradeTest {
     @Test
     void aiFailuresMapToTheirStatusesWithTheGradersExplanation() {
         UserDetails caller = register(mort, "ROLE_TEACHER");
-        when(aiGrader.grade(any(), same(mort))).thenReturn(
+        when(aiGrader.grade(any(), same(mort), eq(PERSONAL_FIRST))).thenReturn(
                 new GradingResult(GradingOutcome.AI_NOT_GRADEABLE, state(1, null, null, null), "Link can't be read"),
                 new GradingResult(GradingOutcome.AI_FAILED, state(1, null, null, null), "Gemini returned HTTP 503"));
 
@@ -231,19 +232,21 @@ class AssignmentSubmissionManualGradeTest {
 
     @Test
     void aStudentTeacherMayRequestAnAiRegradeButTheAuthorMayNot() {
-        when(aiGrader.grade(any(), same(creator))).thenReturn(GradingResult.of(GradingOutcome.AI_GRADE_APPLIED, state(1, 0.6, 0.6, null)));
+        when(aiGrader.grade(any(), same(creator), eq(PERSONAL_FIRST))).thenReturn(GradingResult.of(GradingOutcome.AI_GRADE_APPLIED, state(1, 0.6, 0.6, null)));
 
         assertEquals(200, controller.aiGradeSubmission(100L, register(creator, "ROLE_STUDENT")).getStatusCode().value());
         ResponseEntity<?> denied = controller.aiGradeSubmission(100L, register(author, "ROLE_STUDENT"));
 
         assertEquals(403, denied.getStatusCode().value());
         assertEquals(GradingOutcome.NOT_PERMITTED, body(denied).outcome());
-        verify(aiGrader, times(1)).grade(any(), same(creator));
+        verify(aiGrader, times(1)).grade(any(), same(creator), eq(PERSONAL_FIRST));
+        assertEquals(403, controller.aiGradeBatchItem(100L, register(author, "ROLE_STUDENT")).getStatusCode().value());
+        verify(aiGrader, never()).grade(any(), same(author), any());
     }
 
     @Test
     void anAiRegradeAfterCloseIsRefusedAsFinal() {
-        when(aiGrader.grade(any(), same(mort))).thenReturn(GradingResult.of(GradingOutcome.ASSIGNMENT_CLOSED, state(1, 0.6, 0.6, null)));
+        when(aiGrader.grade(any(), same(mort), eq(PERSONAL_FIRST))).thenReturn(GradingResult.of(GradingOutcome.ASSIGNMENT_CLOSED, state(1, 0.6, 0.6, null)));
 
         ResponseEntity<?> response = controller.aiGradeSubmission(100L, register(mort, "ROLE_TEACHER"));
 

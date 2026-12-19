@@ -42,6 +42,7 @@ final class SampleLabels {
 
             // ---- the API chain: any signed-in account
             new Label("POST /api/submissions/ai-grade/{submissionId}", "signed_in", "POST /api/submissions/** is authenticated"),
+            new Label("POST /api/submissions/ai-grade/batch/{submissionId}", "signed_in", "Batch items require the same sign-in as individual regrades"),
             new Label("GET /api/ai-connections", "signed_in", "/api/ai-connections is authenticated"),
             new Label("GET /api/gist-connection", "signed_in", "authenticated"),
             new Label("POST /api/grades/create-gist", "signed_in", "authenticated"),

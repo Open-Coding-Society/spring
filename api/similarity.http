@@ -5,7 +5,7 @@ docs/similarity-scan.md. Select the `local` or `deployed` environment; `baseUrl`
 and `adminPassword` are the variables `toolchain.http` uses. Also set `assignmentId` (an
 assignment with at least two submissions) and `pagesOrigin` (an origin in the CORS list, such as
 http://127.0.0.1:4500) in the Git-ignored `.vscode/settings.json`. The scan asks the AI through
-the grading path: teacher's Gemini and Groq, OCS Intelligence, then system Gemini and Groq.
+the grading path: OCS Intelligence, system Gemini and Groq, then the teacher's Gemini and Groq.
 Missing options are skipped; no key is sent here.
 
 ### 1. Sign in as a teacher

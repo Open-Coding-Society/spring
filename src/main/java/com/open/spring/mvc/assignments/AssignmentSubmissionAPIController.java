@@ -38,6 +38,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.open.spring.mvc.S3uploads.FileHandler;
+import com.open.spring.mvc.aiconnections.AiGradingRouter;
 import com.open.spring.mvc.groups.GroupsJpaRepository;
 import com.open.spring.mvc.groups.Submitter;
 import com.open.spring.mvc.groups.Groups;
@@ -677,6 +678,18 @@ public class AssignmentSubmissionAPIController {
     public ResponseEntity<?> aiGradeSubmission(
             @PathVariable Long submissionId,
             @AuthenticationPrincipal UserDetails userDetails) {
+        return regrade(submissionId, userDetails, AiGradingRouter.Order.PERSONAL_FIRST);
+    }
+
+    /** One item in a filtered dashboard batch, including retries of failed items. */
+    @PostMapping("/ai-grade/batch/{submissionId}")
+    public ResponseEntity<?> aiGradeBatchItem(
+            @PathVariable Long submissionId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return regrade(submissionId, userDetails, AiGradingRouter.Order.SCHOOL_FIRST);
+    }
+
+    private ResponseEntity<?> regrade(Long submissionId, UserDetails userDetails, AiGradingRouter.Order order) {
         Person currentUser = getAuthenticatedPerson(userDetails);
         if (currentUser == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Authentication required"));
@@ -689,7 +702,7 @@ public class AssignmentSubmissionAPIController {
             return GradingResponse.from(GradingResult.notPermitted());
         }
         loadAssignment(submission);
-        return GradingResponse.from(aiGrader.grade(submission, currentUser));
+        return GradingResponse.from(aiGrader.grade(submission, currentUser, order));
     }
 
     /**

@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Service;
 
 import com.open.spring.mvc.person.Person;
 
-/** One provider order for grading, rubrics, chat and other text generation. */
+/** Shared provider selection and fallback for text generation. */
 @Service
 public class AiGradingRouter {
     private static final Logger logger = LoggerFactory.getLogger(AiGradingRouter.class);
@@ -29,12 +30,26 @@ public class AiGradingRouter {
             return provider == null ? name : name + "/" + provider;
         }
     }
-    private static final List<Step> ORDER = List.of(
+    private static final List<Step> PERSONAL = List.of(
             new Step(Source.PERSONAL, AiProvider.gemini),
-            new Step(Source.PERSONAL, AiProvider.groq),
+            new Step(Source.PERSONAL, AiProvider.groq));
+    private static final List<Step> SCHOOL = List.of(
             new Step(Source.HOUSE, null),
             new Step(Source.SYSTEM, AiProvider.gemini),
             new Step(Source.SYSTEM, AiProvider.groq));
+
+    public enum Order {
+        PERSONAL_FIRST("live", PERSONAL, SCHOOL),
+        SCHOOL_FIRST("school_first", SCHOOL, PERSONAL);
+
+        private final String mode;
+        private final List<Step> steps;
+
+        Order(String mode, List<Step> first, List<Step> last) {
+            this.mode = mode;
+            steps = Stream.concat(first.stream(), last.stream()).toList();
+        }
+    }
 
     private final AiConnectionService connections;
     private final AiProviderClient client;
@@ -78,16 +93,21 @@ public class AiGradingRouter {
      * line naming the provider that answered, or that none did, with every step in order.
      */
     public <T> T generate(AiPrompt prompt, Person requester, Function<String, T> readAnswer) {
+        return generate(prompt, requester, Order.PERSONAL_FIRST, readAnswer);
+    }
+
+    /** Dashboard batches and similarity scans keep the initiator as a last resort only. */
+    public <T> T generate(AiPrompt prompt, Person requester, Order order, Function<String, T> readAnswer) {
         String task = prompt.kind().name().toLowerCase(Locale.ROOT);
         String submission = MDC.get("aiSubmissionId");
         String context = submission == null ? "task=" + task : "submission=" + submission;
         Long requesterId = requester == null ? null : requester.getId();
+        String mode = requesterId == null ? "system" : order.mode;
         Route route = new Route("task=" + task + (submission == null ? "" : " submission=" + submission)
-                + " mode=" + (requesterId == null ? "system" : "live"));
+                + " mode=" + mode);
         Map<AiProvider, String> attempted = new EnumMap<>(AiProvider.class);
         AiProviderFailure last = null;
-        for (Step step : ORDER) {
-            if (step.source() == Source.PERSONAL && requesterId == null) continue;
+        for (Step step : requesterId == null ? SCHOOL : order.steps) {
             AiProvider provider = step.provider();
             String target = "source=" + step.source().name().toLowerCase(Locale.ROOT)
                     + (provider == null ? "" : " provider=" + provider);

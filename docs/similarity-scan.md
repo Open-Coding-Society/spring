@@ -3,9 +3,9 @@
 A teacher checks one assignment for copied work. Spring compares every student's latest
 submission, keeps the closest pairs, and asks the AI about each pair through the same path as
 grading, `AiGradingRouter` (see [provider fallback](grading-architecture.md#provider-fallback)):
-the requesting teacher's Gemini and Groq keys first, then the house model, then system
-Gemini and system Groq. The worker uses the scan's authenticated initiator, never the
-students being compared. A deleted account leaves only school providers.
+each pair tries the house model, system Gemini and system Groq before the initiating
+teacher's Gemini and Groq. A school success avoids looking up personal keys. The worker
+never uses the students' keys. A deleted initiator leaves only school providers.
 OCS Intelligence is the default house provider when the server has `AI_HOUSE_API_KEY`.
 Admins can override it on the Night grading tab of `/mvc/synergy/ai-queue`.
 Teachers need no key of their own.
@@ -40,7 +40,7 @@ requests, possibly on the teacher's own keys.
    `SimilarityFlagEntity`, with both names, revisions and compared texts as they were. When the
    providers are unavailable or a provider refuses the request, the scan stops as FAILED
    `AI_UNAVAILABLE`. The router's log lines carry
-   `submission=similarity:<scanId>`.
+   `submission=similarity:<scanId>` and normally `mode=school_first`.
 
 A FAILED scan's `errorCode` is `AI_UNAVAILABLE`, `INTERRUPTED` or `SCAN_ERROR`.
 

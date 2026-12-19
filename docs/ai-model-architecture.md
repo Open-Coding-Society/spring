@@ -35,13 +35,11 @@ There are two independent orders. The router orders **providers and credentials*
 Inside the `house` step, the house client orders **model IDs at one API endpoint**.
 Switching the primary and backup does not move OCS ahead of a teacher's personal Gemini.
 
-| Step in [AiGradingRouter.ORDER][router] | Live action | System or backlog work |
+| [Router][router] log mode | When | Attempt order |
 | --- | --- | --- |
-| `personal/gemini` | 1. Requester's Gemini | Never looked up |
-| `personal/groq` | 2. Requester's Groq | Never looked up |
-| `house` | 3. Primary, then backup | 1. Primary, then backup |
-| `system/gemini` | 4. School Gemini | 2. School Gemini |
-| `system/groq` | 5. School Groq | 3. School Groq |
+| `live` | Individual actions | Personal Gemini → personal Groq → House → system Gemini → system Groq |
+| `school_first` | Pages batch regrades and similarity scans | House → system Gemini → system Groq → personal Gemini → personal Groq |
+| `system` | Queues and scheduled work, no requester | House → system Gemini → system Groq |
 
 **The caller chooses the mode, not the clock or the user's role.** A live request with
 no personal keys still has an interactive timeout. It skips the first two steps rather
@@ -50,7 +48,8 @@ than becoming a background job.
 | Use case | Caller and routing decision |
 | --- | --- |
 | Toolchain or GameBuilder chat | Both helpers use [ToolchainChatService][chat] and `generateForCurrentUser` on the signed-in request thread. |
-| Lesson hints or similarity scans | [LessonAiApiController][hints] passes the person asking for help. [SimilarityAiJudge][similarity] passes the teacher who started the scan. Both expect JSON, but validate different fields. |
+| Lesson hints | [LessonAiApiController][hints] passes the person asking for help, personal keys first. |
+| **Check similarity** or **Re-run AI grading** | [SimilarityAiJudge][similarity] and the [submission controller][submission] select `Order.SCHOOL_FIRST` for each pair or batch item. They retain the authenticated initiator for fallback, not the students whose work is being checked. |
 | Teacher uses **AI Regrade** during an interview | [Submission controller][submission] passes the authenticated teacher to `grade`. Never look up the student's key on the teacher's behalf. |
 | Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it queues the revision instead of making a live call. |
 | **Grade now** vs **Run queue now** | [AssignmentAiRegradeService][queue] passes the requester for one item, including a needed rubric. An entire queue run passes `null`, even when a teacher starts it. |
@@ -61,20 +60,12 @@ than becoming a background job.
 | Desired change | Where to make it |
 | --- | --- |
 | Try a different OCS model first for everyone | Swap **Primary model** and **Backup model** in the AI queue, or change the configured model pair below. No Java change. |
-| Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.ORDER][router]. This affects both columns above, not just grading. |
-| Try OCS first for chat but keep personal keys first for interviews | **Not a setting today.** Add an order selector in the router, keyed by request mode and `AiPrompt.Kind`. Keep the current order as the default and use the same attempt loop. Test both modes and the unchanged grading order. |
+| Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.SCHOOL][router]. This affects all three modes. |
+| Try school providers first for chat but keep personal keys first for interviews | Pass `Order.SCHOOL_FIRST` with the authenticated requester at the chat call site. Chat currently uses the default order. |
 | Let OCS choose a model based on the task | Spring requests the same configured IDs across tasks today. The [proposed purpose field](ai-house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
 
-For example, a **proposed** chat-first change could keep every existing fallback:
-
-```text
-Live CHAT only: house -> personal/gemini -> personal/groq -> system/gemini -> system/groq
-Live GRADING:   personal/gemini -> personal/groq -> house -> system/gemini -> system/groq
-System work:    house -> system/gemini -> system/groq
-```
-
 Do not pass `null` just to prefer OCS for a live user: that removes personal fallback
-and changes the timeout. Do not pass a teacher to a batch to change its order.
+and changes the timeout. Server queues stay school-only even when started manually.
 `Kind` describes the output, not always the feature: hints and similarity scans both use
 `JSON`. To distinguish them, pass an explicit purpose rather than inspecting prompt text.
 

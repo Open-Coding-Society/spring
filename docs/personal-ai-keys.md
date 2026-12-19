@@ -2,16 +2,21 @@
 
 ## Behavior and scope
 
-For live grading and other text generation, teachers and students have the same order:
+For individual grading and other individual actions, teachers and students have the same order:
 **your Gemini → your Groq → OCS Intelligence → system Gemini → system Groq**.
 The signed-in requester owns the personal keys. For example, a teacher using AI Regrade
 during an interview uses the teacher's keys, not the student's. For a group submission,
 only the member or staff account making the live request can supply personal keys.
 An ID in the payload never selects a credential. Existing grading permissions still apply.
 
+**Re-run AI grading** on filtered submissions and **Check similarity** use
+**OCS Intelligence → system Gemini → system Groq → your Gemini → your Groq**.
+Only if the school options cannot supply a valid answer and retries are allowed
+does Spring look up your keys. This applies per item, including batch retries.
+
 **Scheduled and backlog work never reads personal keys.** These jobs start with the
 configured house model (OCS Intelligence), then system Gemini, then system Groq.
-This includes automatic rubric generation and manually started batches. Individual
+This includes automatic rubric generation and manually started server queues. Individual
 **Grade now** and explicit rubric regeneration are live actions. Users without
 personal keys also start with the house model. See [provider fallback](grading-architecture.md#provider-fallback).
 
@@ -79,7 +84,8 @@ remain intact. The corresponding Pages branch was integrated with `08fd2d85c`; i
 
 Every AI request writes one `AI route` line from `AiGradingRouter`, which production logs at
 INFO (`logging.level.com.open.spring.mvc.aiconnections.AiGradingRouter=info`). It names the
-task, submission ID when there is one, `mode=live` (the requester's keys come first) or
+task, submission ID when there is one, `mode=live` (personal first),
+`mode=school_first` (school first, personal fallback) or
 `mode=system` (school only), the result and the path, every step in order:
 
 ```
@@ -118,7 +124,7 @@ Configure these in the environment of the Spring process, or its ignored `.env`:
 | `AI_HOUSE_API_KEY` | The only setting needed for the default OCS Intelligence server. Without it or a saved key, the router logs `house:key_missing` and tries system Gemini. |
 | `AI_HOUSE_PRESET` / `AI_HOUSE_URL` / `AI_HOUSE_MODELS` / `AI_HOUSE_TIMEOUT_SECONDS` | Optional overrides. See `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` (`primary,backup`) and `ai.house.timeout-seconds` in `application.properties`. Saved **AI queue → Night grading** settings win. |
 | `GROQ_GRADING_MODEL` | Changes the model for personal and system Groq requests; the default model is `groq.grading-model` in `src/main/resources/application.properties`. Override only with an available, school-approved model supporting JSON output. Explicitly blank disables Groq. |
-| `GROQ_API_KEY` | Optional system Groq credential, last in both orders |
+| `GROQ_API_KEY` | Optional system Groq credential, last among school providers |
 | `GROQ_SERVER` / `groq.api.url` | Groq chat-completions endpoint for personal and system requests; default in `application.properties` |
 | `GEMINI_API_KEY` / `gemini.api.key` | Optional system Gemini credential, after the house model |
 | `GEMINI_API_URL` / `gemini.api.url` | Model endpoint for personal and system Gemini requests; default in `application.properties` |

@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -201,8 +203,9 @@ class SubmissionGradingPersistenceTest {
         });
     }
 
-    @Test
-    void teacherRegradeTriesTeachersKeysThenHouseThenSchoolAndKeepsTheOverride() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void teacherRegradeUsesPersonalKeysFirstOnlyForIndividualRequestsAndKeepsTheOverride(boolean batch) throws Exception {
         gradingService.revise(submission, Map.of("type", "text", "text", "Completed student work"), hop);
         assertEquals(GradingOutcome.MANUAL_GRADE_APPLIED,
                 gradingService.applyManualGrade(submission.getId(), niko, 2, 0.8, "Teacher feedback").outcome());
@@ -243,15 +246,21 @@ class SubmissionGradingPersistenceTest {
             SecurityContextHolder.getContext().setAuthentication(
                     UsernamePasswordAuthenticationToken.authenticated(teacher, null, teacher.getAuthorities()));
 
-            regradeApi(router).perform(post("/api/submissions/ai-grade/{id}", submission.getId()))
+            String path = batch ? "/api/submissions/ai-grade/batch/{id}" : "/api/submissions/ai-grade/{id}";
+            regradeApi(router).perform(post(path, submission.getId()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.outcome").value("MANUAL_OVERRIDE_KEPT"));
 
-            assertEquals(List.of("teacher-gemini", "Bearer teacher-groq", "/house/chat/completions",
-                    "test-gemini", "Bearer test-groq"), attempts);
-            verify(keys).credential(niko.getId(), AiProvider.gemini);
-            verify(keys).credential(niko.getId(), AiProvider.groq);
-            verifyNoMoreInteractions(keys);
+            if (batch) {
+                assertEquals(List.of("/house/chat/completions", "test-gemini", "Bearer test-groq"), attempts);
+                verifyNoInteractions(keys);
+            } else {
+                assertEquals(List.of("teacher-gemini", "Bearer teacher-groq", "/house/chat/completions",
+                        "test-gemini", "Bearer test-groq"), attempts);
+                verify(keys).credential(niko.getId(), AiProvider.gemini);
+                verify(keys).credential(niko.getId(), AiProvider.groq);
+                verifyNoMoreInteractions(keys);
+            }
             assertEquals(0.88, stored().aiGrade());
             assertEquals(0.8, stored().effectiveGrade());
             assertEquals(1, history().stream().filter(type -> type == SubmissionGradeEventEntity.Type.AI_GRADED).count());

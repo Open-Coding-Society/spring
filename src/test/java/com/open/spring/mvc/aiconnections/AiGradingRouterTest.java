@@ -73,6 +73,35 @@ class AiGradingRouterTest {
         verify(client, never()).generate(eq(AiProvider.gemini), any(), any());
         verifyNoInteractions(school);
     }
+    @Test void schoolFirstOnlyLooksUpTheRequesterAfterAllSchoolOptionsFail() {
+        when(school.generate(eq(GRADE), eq(true), any())).thenThrow(new AiProviderFailure(true, "down"));
+        when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
+        doReturn("result").when(client).generate(AiProvider.groq, "personal-groq", GRADE);
+
+        assertEquals("result", router.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text));
+        var order = inOrder(school, client, connections);
+        order.verify(school).generate(eq(GRADE), eq(true), any());
+        order.verify(client).generate(AiProvider.gemini, "system-gemini", GRADE);
+        order.verify(client).generate(AiProvider.groq, "system-groq", GRADE);
+        order.verify(connections).credential(42, AiProvider.gemini);
+        order.verify(client).generate(AiProvider.gemini, "personal-gemini", GRADE);
+        order.verify(connections).credential(42, AiProvider.groq);
+        order.verify(client).generate(AiProvider.groq, "personal-groq", GRADE);
+    }
+    @Test void schoolFirstDoesNotRetryASharedKey() {
+        when(school.isAvailable()).thenReturn(false);
+        when(connections.credential(42, AiProvider.gemini)).thenReturn(Optional.of("system-gemini"));
+        when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
+        assertThrows(AiProviderFailure.class,
+                () -> router.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text));
+        verify(client).generate(AiProvider.gemini, "system-gemini", GRADE);
+    }
+    @Test void schoolFirstStopsBeforeLookingUpPersonalKeysAfterARefusal() {
+        when(school.generate(eq(GRADE), eq(true), any())).thenThrow(new AiProviderFailure(false, "refused"));
+        assertFalse(assertThrows(AiProviderFailure.class,
+                () -> router.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text)).isOperational());
+        verifyNoInteractions(connections, client);
+    }
     @Test void refusalDoesNotSwitchToAnotherProvider() {
         when(client.generate(AiProvider.gemini, "personal-gemini", GRADE))
             .thenThrow(new AiProviderFailure(false, "Declined"));

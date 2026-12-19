@@ -165,12 +165,16 @@ public class AssignmentAiGradingService {
     }
 
     public GradeResult grade(AssignmentSubmission submission, Person requester) throws Exception {
+        return grade(submission, requester, AiGradingRouter.Order.PERSONAL_FIRST);
+    }
+
+    GradeResult grade(AssignmentSubmission submission, Person requester, AiGradingRouter.Order order) throws Exception {
         String previous = MDC.get("aiSubmissionId");
         MDC.put("aiSubmissionId", String.valueOf(submission.getId()));
         long started = System.nanoTime();
         logger.info("AI grading started submission={} interactive={}", submission.getId(), requester != null);
         try {
-            GradeResult result = gradeSubmission(submission, requester);
+            GradeResult result = gradeSubmission(submission, requester, order);
             logger.info("AI grading result submission={} status={} grade={} defaultRubric={} elapsedMs={}",
                 submission.getId(), result.status(), result.grade(), result.usedDefaultRubric(),
                 (System.nanoTime() - started) / 1_000_000);
@@ -211,7 +215,8 @@ public class AssignmentAiGradingService {
         return SubmissionText.notGradeable("The submission has no content to grade.");
     }
 
-    private GradeResult gradeSubmission(AssignmentSubmission submission, Person requester) throws Exception {
+    private GradeResult gradeSubmission(AssignmentSubmission submission, Person requester, AiGradingRouter.Order order)
+            throws Exception {
         SubmissionText submissionText = resolveText(submission);
 
         if (submissionText.notGradeableReason != null) {
@@ -246,7 +251,7 @@ public class AssignmentAiGradingService {
         }
 
         try {
-            AiRubricAssessment assessment = aiRouter.generate(AiPrompt.grading(prompt, hacks.size()), requester, text -> {
+            AiRubricAssessment assessment = aiRouter.generate(AiPrompt.grading(prompt, hacks.size()), requester, order, text -> {
                 try {
                     return AiRubricAssessment.parse(AiAnswer.jsonObject(objectMapper, text), hacks);
                 } catch (AiProviderFailure.InvalidAnswer | IllegalArgumentException e) {

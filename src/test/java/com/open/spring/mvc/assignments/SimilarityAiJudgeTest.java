@@ -3,7 +3,7 @@ package com.open.spring.mvc.assignments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 import java.util.Optional;
 
@@ -23,14 +23,29 @@ class SimilarityAiJudgeTest {
     private final SimilarityAiJudge judge = new SimilarityAiJudge(provider.router, new ObjectMapper());
 
     @Test
-    void asksThroughTheGradingRouterForTheTeacher() {
+    void aValidSchoolVerdictDoesNotReadTheTeachersKeys() {
         Person teacher = AssignmentCreatorFixtures.teacher(3L, "teacher");
         provider.reply("{\"similar\": true, \"score\": 87, \"reason\": \"Same helper and the same off-by-one.\"}");
         assertEquals(Optional.of(new SimilarityAiJudge.Verdict(true, 87, "Same helper and the same off-by-one.")),
                 judge.judge(teacher, "code a", "code b"));
-        verify(provider.connections).credential(3L, AiProvider.gemini);
+        verifyNoInteractions(provider.connections);
         String prompt = provider.prompt().text();
         assertTrue(prompt.contains("code a") && prompt.contains("code b"));
+    }
+
+    @Test
+    void anInvalidSchoolVerdictFallsBackToTheScanInitiator() {
+        Person teacher = AssignmentCreatorFixtures.teacher(3L, "teacher");
+        when(provider.connections.credential(3L, AiProvider.gemini)).thenReturn(Optional.of("teacher-key"));
+        when(provider.client.generate(eq(AiProvider.gemini), eq("test-key"), any())).thenReturn("not a verdict");
+        when(provider.client.generate(eq(AiProvider.gemini), eq("teacher-key"), any()))
+                .thenReturn("{\"similar\":false,\"score\":10,\"reason\":\"Different.\"}");
+
+        assertEquals(10, judge.judge(teacher, "a", "b").orElseThrow().score());
+        var order = inOrder(provider.client, provider.connections);
+        order.verify(provider.client).generate(eq(AiProvider.gemini), eq("test-key"), any());
+        order.verify(provider.connections).credential(3L, AiProvider.gemini);
+        order.verify(provider.client).generate(eq(AiProvider.gemini), eq("teacher-key"), any());
     }
 
     @Test

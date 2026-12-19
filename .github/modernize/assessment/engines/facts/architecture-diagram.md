@@ -104,7 +104,7 @@ flowchart LR
 
 | Component | Layer | Type | Responsibility |
 | --- | --- | --- | --- |
-| `AssignmentSubmissionAPIController`, `AssignmentAiRegradeService` | Entry | Controller, service | Supply the requester for individual actions and `null` for batches |
+| `AssignmentSubmissionAPIController`, `AssignmentAiRegradeService` | Entry | Controller, service | Personal first for individual actions, school first for dashboard batches, no requester for server queues |
 | `NightGradingApiRestController` | Entry | Controller | Restrict house changes and direct tests to admins |
 | `SubmissionAiGrader`, `SubmissionGradingService` | Grading | Services | Separate remote calls from revision-checked writes |
 | `AssignmentAiGradingService`, `AiRubricAssessment` | Grading | Service, record | Build the prompt, validate each answer and apply server weights |
