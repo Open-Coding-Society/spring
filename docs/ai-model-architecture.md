@@ -3,8 +3,8 @@
 To enable AI services, see [AI service keys in the README](../README.md#ai-service-keys).
 The same setup powers chat, lesson hints, reviews, similarity scans, rubrics and grading.
 
-**Gemini and Groq share [AiProviderClient][cloud]. OCS Intelligence uses
-[AiHouseModelClient][house].** Both sit behind [AiGradingRouter][router].
+**Spring calls Gemini and Groq through [AiProviderClient][cloud] and OCS Intelligence
+through [AiHouseModelClient][house].** Both clients sit behind [AiGradingRouter][router].
 They are peers in the design, but Spring calls them **one at a time**, not in parallel.
 The first answer the requesting feature accepts wins.
 
@@ -17,21 +17,22 @@ Chat, hints, reviews, similarity scans, rubrics, grading
              |             |
      AiProviderClient   AiHouseModelClient
      |             |       |
-   Gemini         Groq   One selected server (OCS Intelligence by default)
+   Gemini         Groq   OCS Intelligence API by default
    personal or system    Primary model, then optional backup
 ```
 
 The branches show **who implements each call**, not the order of attempts.
 See the [application and component diagrams][diagrams] for the surrounding services and storage.
 
-- **Configure a server:** [Add or change a model](#add-or-change-a-model) and [trace an attempt](#trace-an-attempt).
+- **Understand the service boundary:** [Spring as a client of OCS Intelligence](ai-house-model-architecture.md).
+- **Configure a model:** [Add or change a model](#add-or-change-a-model) and [trace an attempt](#trace-an-attempt).
 - **Integrate a feature:** [Compare the clients](#where-the-clients-differ) or [change the order](#change-the-order-for-a-use-case).
 - **OCS Intelligence and Grading HUB:** [Roll out a model](#roll-out-a-new-ocs-model-without-changing-java) and [check a grading response](#what-grading-hub-expects-from-ocs-intelligence).
 
 ## Which model runs first?
 
 There are two independent orders. The router orders **providers and credentials**.
-Inside the `house` step, the house client orders **model IDs on one server**.
+Inside the `house` step, the house client orders **model IDs at one API endpoint**.
 Switching the primary and backup does not move OCS ahead of a teacher's personal Gemini.
 
 | Step in [AiGradingRouter.ORDER][router] | Live action | System or backlog work |
@@ -62,7 +63,7 @@ than becoming a background job.
 | Try a different OCS model first for everyone | Swap **Primary model** and **Backup model** in the AI queue, or change the configured model pair below. No Java change. |
 | Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.ORDER][router]. This affects both columns above, not just grading. |
 | Try OCS first for chat but keep personal keys first for interviews | **Not a setting today.** Add an order selector in the router, keyed by request mode and `AiPrompt.Kind`. Keep the current order as the default and use the same attempt loop. Test both modes and the unchanged grading order. |
-| Use different OCS models for night grading and chat | The house pair is shared today. A provider reorder will not change it. This would also need task-aware model selection inside [the house client][house]. |
+| Let OCS choose a model based on the task | Spring requests the same configured IDs across tasks today. The [proposed purpose field](ai-house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
 
 For example, a **proposed** chat-first change could keep every existing fallback:
 
@@ -137,9 +138,8 @@ house key from the server environment. See [key management][keys].
 
 ### Add a server or provider
 
-- **Another OpenAI-compatible server instead of OCS:** select **Custom** and supply a
-  trusted API base and model IDs. A deployment URL without a preset selects `CUSTOM`;
-  it does not inherit OCS models. This replaces the house server rather than adding a second one.
+- **Another OpenAI-compatible service instead of OCS:** [configure a custom House](ai-house-model-architecture.md#replace-ocs-with-your-own-house).
+  This replaces the endpoint rather than adding a second one. The server-specific localhost presets are deprecated.
 - **Another model on Gemini or Groq:** change the corresponding setting above. Test
   both personal and school calls. A model swap does not need a new router step.
 - **Another independent provider:** implement its request, answer parsing and error

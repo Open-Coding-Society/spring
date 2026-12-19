@@ -42,9 +42,9 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
     /** Model servers offered in the settings dropdown. */
     public enum Preset {
         NONE("None (skip the house model)"),
-        OLLAMA("Ollama"),
-        VLLM("vLLM"),
-        LLAMA_CPP("llama.cpp server"),
+        OLLAMA("Ollama (deprecated)"),
+        VLLM("vLLM (deprecated)"),
+        LLAMA_CPP("llama.cpp server (deprecated)"),
         OCS_INTELLIGENCE("OCS Intelligence"),
         CUSTOM("Custom OpenAI-compatible URL");
 
