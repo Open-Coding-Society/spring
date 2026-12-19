@@ -50,7 +50,7 @@ The site is build on Springboot.  The project is primarly used to store and retr
 - [Group chat architecture guide](docs/group-chat-architecture.md) — explains groups and group chat: the REST routes, the STOMP WebSocket on port 8589, S3 message storage, a diagram, known issues, and `api/groups.http`.
 - [Toolchain architecture guide](docs/toolchain-architecture.md) — explains Setup, Scoring, Help, the interactive local agent, report-upload versus station-check flows, API routes, and persistence.
 - [Announcement architecture guide](docs/announcement-architecture.md) — a small example of the five standard parts (REST controller, entity, JPA repository, service, table initializer), with its routes, a diagram, and `api/announcement.http`.
-- [AI model architecture guide](docs/ai-model-architecture.md) — how chat, hints, reviews and grading share providers, how fallback works, and how to add or change a model. Start with [AI model configuration](#ai-model-configuration).
+- [AI model architecture guide](docs/ai-model-architecture.md) — shared provider configuration, fallback behavior, and how to add or change a model. Start with [AI service keys](#ai-service-keys).
 - [Grading architecture guide](docs/grading-architecture.md) — AI and manual grades, revisions, student petitions, closing an assignment, and teacher reviews. Try the routes with [api/grading.http](api/grading.http).
 - [UI Builder architecture guide](docs/ui-builder-architecture.md) — how Spring stores, checks, publishes and shares the Pages UI Builder's page documents: who may edit and see a page, the row lock and versions, the routes, the tables, known issues, and `api/ui-builder.http`.
 - [Lesson feedback architecture guide](docs/lesson-feedback-architecture.md) — students' two-step ratings of a team-taught lesson, locked ratings, homework that waits for feedback, and the teachers' live Lesson Summary. Try the routes with [api/lessonfeedback.http](api/lessonfeedback.http).
@@ -119,51 +119,27 @@ A new local database is empty, and the app does not create most tables itself (`
 4. Run `python3 scripts/db_migrate.py init` and answer `y`. This resets only your local SQLite file.
 5. Start the app with `./mvnw spring-boot:run`.
 
-### AI model configuration
+### AI service keys
 
-Spring runs without AI keys. Toolchain and GameBuilder chat, lesson hints, setup reviews,
-rubrics and grading all use the same providers. **One working provider key is enough to start.**
+AI-powered services are optional. To enable them, add one or more provider keys to the
+[`.env` file](#env-files) for local development or to the Spring server's environment
+when deployed:
 
-**1. Choose a provider.** Put its key in the [`.env` file](#env-files) at the repository
-root or in the Spring server's environment. Leave unused keys unset. The default endpoints
-and models live in [application.properties](src/main/resources/application.properties).
+| Provider | Environment key |
+| --- | --- |
+| OCS Intelligence | `AI_HOUSE_API_KEY` |
+| Gemini | `GEMINI_API_KEY` |
+| Groq | `GROQ_API_KEY` |
 
-| Provider | Server key | Defaults in `application.properties` | Optional overrides |
-| --- | --- | --- | --- |
-| OCS Intelligence (house) | `AI_HOUSE_API_KEY` | `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` | `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS` |
-| Gemini | `GEMINI_API_KEY` | `gemini.api.url` includes the model ID | `GEMINI_API_URL` |
-| Groq | `GROQ_API_KEY` | `groq.api.url`, `groq.grading-model` | `GROQ_SERVER`, `GROQ_GRADING_MODEL` |
+Only configure the providers you intend to use. Restart Spring or redeploy after changing
+keys. Provider endpoints and model defaults are maintained in
+[application.properties](src/main/resources/application.properties); no model or endpoint
+overrides are needed just to enable a provider.
 
-Leave the overrides **unset** unless you want to [change a model or endpoint](docs/ai-model-architecture.md#add-or-change-a-model).
-For OCS, `AI_HOUSE_MODELS` takes `primary` or `primary,backup`. Despite its name,
-`GROQ_GRADING_MODEL` applies to chat and other tasks too. Setting it blank disables Groq.
-
-**2. Restart Spring or redeploy the server.** For OCS Intelligence, an admin can check
-**AI queue → Night grading** (`/mvc/synergy/ai-queue`). **Test connection** lists models;
-**Send test prompt** checks that the house server can answer. Saved settings override
-the defaults, including **None**, which disables the house provider. The night schedule
-does not need to be enabled to use OCS.
-
-**3. Test with chat.** In VS Code REST Client, run **1. Authentication** then
-**3. Station Helper chat** in [api/cspathway.http](api/cspathway.http). Use an account
-without personal keys to test the server configuration. Expect HTTP 200 with an `answer`.
-Check `served by=` on the `AI route task=chat` line in the Spring console to see which
-provider answered (`house`, `system/gemini` or `system/groq`). A fallback may have answered
-instead of your first choice.
-
-**How Spring chooses a provider**
-
-- Live requests try the signed-in user's Gemini and Groq keys first, then **OCS Intelligence
-  → system Gemini → system Groq**. Missing keys are skipped. For example, a teacher
-  regrading a submission uses the teacher's keys, not the student's.
-- Scheduled work and batches, even manually started queues, use only the school providers.
-
-**Optional: personal keys.** Teachers and students can connect Gemini or Groq in Profile.
-To store those keys or a house key entered in the admin UI, generate `AI_KEY_ENCRYPTION_KEY`
-once with `openssl rand -base64 32`. Keep it private, back it up separately and reuse it
-on every instance. It is not needed for server keys supplied through the environment.
-See [personal key setup and diagnostics](docs/personal-ai-keys.md) for storage requirements,
-key validation and troubleshooting.
+Users may also save personal provider keys in their profile. To encrypt keys saved through
+the application, configure `AI_KEY_ENCRYPTION_KEY` once and preserve it across restarts
+and deployments. It is not required for provider keys supplied through the environment.
+See [personal key setup](docs/personal-ai-keys.md) for details.
 
 ## Run Project
 
@@ -192,7 +168,7 @@ The `.env` file provides local environment-specific configuration that overrides
 **Example .env setup for local development:**
 
 Supply credentials for the features you use; they are not all required to start Spring.
-See [AI model configuration](#ai-model-configuration) to choose and test a provider.
+See [AI service keys](#ai-service-keys) to enable AI providers.
 
 ```bash
 # Default password for seed users and resets (overrides person.default-password)
@@ -237,12 +213,12 @@ jwt.cookie.same-site=Lax
 # PAGES_BOT_UID=pages-bot
 # PAGES_BOT_EMAIL=pages-bot@example.com
 
-# AI providers: uncomment and fill in only the keys you use
-# AI_HOUSE_API_KEY=
-# GEMINI_API_KEY=
-# GROQ_API_KEY=
-# Only for keys saved through Profile or the admin UI (generate once, keep across deployments)
-# AI_KEY_ENCRYPTION_KEY=
+# AI provider keys: uncomment and replace the placeholders only for providers you use
+AI_HOUSE_API_KEY=your-house-api-key-here
+GEMINI_API_KEY=your-gemini-api-key-here
+GROQ_API_KEY=your-groq-api-key-here
+# Only needed to encrypt keys saved through Profile or the admin UI
+AI_KEY_ENCRYPTION_KEY=your-base64-encoded-32-byte-key
 
 # Keys/Tokens (required only for the corresponding features)
 # GitHub Reference Points

@@ -1,6 +1,6 @@
 # AI model architecture
 
-For a first request, follow [AI model configuration in the README](../README.md#ai-model-configuration).
+To enable AI services, see [AI service keys in the README](../README.md#ai-service-keys).
 The same setup powers chat, lesson hints, reviews, similarity scans, rubrics and grading.
 
 **Gemini and Groq share [AiProviderClient][cloud]. OCS Intelligence uses
