@@ -94,7 +94,8 @@ public class AiGradingRouter {
             Supplier<T> request;
             if (step.source() == Source.HOUSE) {
                 if (house == null || !house.isAvailable()) {
-                    String reason = house != null && house.downUntil() != null ? "server_unreachable" : "model_unconfigured";
+                    String reason = house != null && house.keyMissing() ? "key_missing"
+                            : house != null && house.downUntil() != null ? "server_unreachable" : "model_unconfigured";
                     route.skipped(step, reason);
                     logger.debug("AI provider skipped {} {} reason={}", context, target, reason);
                     continue;

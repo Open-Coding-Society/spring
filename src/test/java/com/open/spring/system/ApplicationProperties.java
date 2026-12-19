@@ -11,12 +11,16 @@ public final class ApplicationProperties {
 
     /** The value of key, with each placeholder's default rather than this machine's environment. */
     public static String get(String key) {
+        return environment().getRequiredProperty(key);
+    }
+
+    public static MockEnvironment environment() {
         var environment = new MockEnvironment();
         try {
             environment.getPropertySources().addLast(new ResourcePropertySource("classpath:application.properties"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return environment.getRequiredProperty(key);
+        return environment;
     }
 }

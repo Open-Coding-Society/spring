@@ -18,10 +18,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.mock.env.MockEnvironment;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 import com.open.spring.mvc.person.PersonService;
+import com.open.spring.system.ApplicationProperties;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -166,7 +168,7 @@ class AiGradingRouterTest {
         @SuppressWarnings("unchecked")
         @BeforeEach void setupHouse() throws Exception {
             source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
-            settings = settings("", "", "");
+            settings = settings(ApplicationProperties.environment());
             http = mock(HttpClient.class); response = mock(HttpResponse.class);
             when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
             when(response.statusCode()).thenReturn(200);
@@ -174,10 +176,9 @@ class AiGradingRouterTest {
         }
         @AfterEach void closeHouse() { source.destroy(); }
 
-        private AiHouseSettingsRepository settings(String url, String models, String key) {
+        private AiHouseSettingsRepository settings(MockEnvironment environment) {
             var repository = new AiHouseSettingsRepository(new JdbcTemplate(source), source,
-                new AiKeyCipher(Base64.getEncoder().encodeToString(new byte[32])),
-                "true", "22:00", "06:00", "America/Los_Angeles", "", url, models, "900", key);
+                new AiKeyCipher(Base64.getEncoder().encodeToString(new byte[32])), environment);
             repository.run(null);
             return repository;
         }
@@ -207,31 +208,62 @@ class AiGradingRouterTest {
             assertEquals(600, requests.getAllValues().getLast().timeout().orElseThrow().toSeconds());
             verify(client, never()).generate(any(), any(), any());
         }
-        @Test void presetsOfferOcsIntelligence() {
-            var preset = AiHouseSettingsRepository.Preset.parse("ocs_intelligence");
-            assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, preset);
-            assertEquals("https://ai.opencodingsociety.com/v1", preset.url());
-            settings.save(changes("OCS_INTELLIGENCE", preset.url(), "qwen3:32b", "", null, false), "toby");
-            assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, settings.current().preset());
+        @Test void onlyAKeyIsNeededForTheConfiguredOcsModelsAndQueuePreset() throws Exception {
+            var env = ApplicationProperties.environment().withProperty("AI_HOUSE_API_KEY", "test-key");
+            var repository = settings(env);
+            var current = repository.current();
+            assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, current.preset());
+            assertEquals(env.getRequiredProperty("ai.house.ocs.url"), current.baseUrl());
+            assertEquals(List.of(env.getRequiredProperty("ai.house.ocs.models").split(",")), current.models());
+            var preset = repository.presets().stream().filter(p -> current.preset().name().equals(p.get("id")))
+                    .findFirst().orElseThrow();
+            assertEquals(current.baseUrl(), preset.get("url"));
+            assertEquals(current.primaryModel(), preset.get("primaryModel"));
+            assertEquals(current.backupModel(), preset.get("backupModel"));
+
+            var ocs = new AiHouseModelClient(repository, new ObjectMapper(), http);
+            when(response.body()).thenReturn(chat("answer"));
+            var system = new AiGradingRouter(connections, client, ocs, "system-gemini", "");
+            assertEquals("answer", system.generate(GRADE, null));
+            var request = ArgumentCaptor.forClass(HttpRequest.class);
+            verify(http).send(request.capture(), any());
+            assertEquals(current.baseUrl() + "/chat/completions", request.getValue().uri().toString());
+            assertEquals("Bearer test-key", request.getValue().headers().firstValue("Authorization").orElseThrow());
+            verifyNoInteractions(client, connections);
         }
         @Test void routerWithoutHouseClientUsesSystemGemini() {
             var system = new AiGradingRouter(connections, client, "system-gemini", "system-groq");
             when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
             assertEquals("cloud", system.generate(GRADE, null));
         }
-        @Test void notConfiguredByDefaultSoNothingIsCalled() throws Exception {
+        @Test void missingOcsKeySkipsTheHouseWithoutSendingWork() throws Exception {
+            assertTrue(house.keyMissing());
             assertFalse(house.isConfigured());
-            assertEquals(AiHouseSettingsRepository.Preset.NONE, settings.current().preset());
+            var system = new AiGradingRouter(connections, client, house, "system-gemini", "");
+            when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
+            assertEquals("cloud", system.generate(GRADE, null));
             assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
             verify(http, never()).send(any(), any());
         }
         @Test void envDefaultsConfigureACustomServer() {
-            var fromEnv = settings("http://gpu.test/v1", "qwen3:32b,gemma4:27b", "env-key");
+            var fromEnv = settings(ApplicationProperties.environment().withProperty("AI_HOUSE_URL", "http://gpu.test/v1")
+                    .withProperty("AI_HOUSE_MODELS", "qwen3:32b,gemma4:27b").withProperty("AI_HOUSE_API_KEY", "env-key"));
             var current = fromEnv.current();
             assertEquals(AiHouseSettingsRepository.Preset.CUSTOM, current.preset());
             assertEquals(java.util.List.of("qwen3:32b", "gemma4:27b"), current.models());
             assertTrue(current.apiKeySet());
             assertEquals("env-key", fromEnv.apiKey());
+        }
+        @Test void deploymentCanReplaceBothOcsModelsWithOneAndOverrideTheSchedule() {
+            var env = ApplicationProperties.environment().withProperty("AI_HOUSE_PRESET", "ocs_intelligence")
+                    .withProperty("AI_HOUSE_URL", "https://gpu.test/v1/").withProperty("AI_HOUSE_MODELS", "only")
+                    .withProperty("NIGHT_GRADING_ENABLED", "false").withProperty("AI_HOUSE_TIMEOUT_SECONDS", "75");
+            var current = settings(env).current();
+            assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, current.preset());
+            assertEquals("https://gpu.test/v1", current.baseUrl());
+            assertEquals(List.of("only"), current.models());
+            assertFalse(current.enabled());
+            assertEquals(75, current.timeoutSeconds());
         }
         @Test void safetyRefusalDoesNotTryTheBackupHouseModel() throws Exception {
             configure();
@@ -322,7 +354,7 @@ class AiGradingRouterTest {
             verify(http, times(2)).send(any(), any());
         }
         @Test void houseContextOverflowAdvancesToTheSchoolInsteadOfResendingTheSameInput() throws Exception {
-            settings.save(changes("OCS_INTELLIGENCE", "https://gpu.test/v1", "small", "", null, false), "admin");
+            settings.save(changes("OCS_INTELLIGENCE", "https://gpu.test/v1", "small", "", "test-key", false), "admin");
             when(response.statusCode()).thenReturn(400);
             when(response.body()).thenReturn("{\"error\":{\"code\":\"context_length_exceeded\"}}");
             when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("answer");
@@ -333,7 +365,8 @@ class AiGradingRouterTest {
             verifyNoInteractions(connections);
         }
         @Test void invalidHouseServerSettingStillAllowsAnOvernightRubricFromTheSchool() {
-            var invalid = new AiHouseModelClient(settings("bad URL", "qwen", ""), new ObjectMapper(), http);
+            var invalid = new AiHouseModelClient(settings(ApplicationProperties.environment()
+                    .withProperty("AI_HOUSE_URL", "bad URL").withProperty("AI_HOUSE_MODELS", "qwen")), new ObjectMapper(), http);
             var overnight = new AiGradingRouter(connections, client, invalid, "system-gemini", "");
             when(client.generate(AiProvider.gemini, "system-gemini", AiPrompt.rubric("prompt"))).thenReturn("rubric");
 
@@ -372,13 +405,14 @@ class AiGradingRouterTest {
             assertThrows(AiProviderFailure.class, () -> house.listModels("file:///etc/passwd", null));
         }
         @Test void savedSettingsWinOverDefaultsAndResetRestoresThem() {
+            var defaults = settings.current();
             configure();
             var current = settings.current();
             assertEquals("http://gpu.test:11434/v1", current.baseUrl());
             assertEquals("saved", current.sources().get("base_url"));
             assertEquals("toby", current.updatedBy());
             settings.reset("toby");
-            assertEquals(AiHouseSettingsRepository.Preset.NONE, settings.current().preset());
+            assertEquals(defaults, settings.current());
         }
         @Test void presetUrlIsADefaultTheAdminCanChange() {
             // In Docker, localhost is the container, so the preset's URL must not be forced.
@@ -402,7 +436,7 @@ class AiGradingRouterTest {
         }
         @Test void keyIsRefusedWithoutAnEncryptionKey() {
             var noCipher = new AiHouseSettingsRepository(new JdbcTemplate(source), source, new AiKeyCipher(""),
-                "true", "22:00", "06:00", "UTC", "", "", "", "900", "");
+                ApplicationProperties.environment());
             noCipher.run(null);
             var e = assertThrows(AiConnectionException.class,
                 () -> noCipher.save(changes("CUSTOM", "http://gpu.test/v1", "qwen", "", "secret", false), "toby"));

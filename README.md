@@ -193,6 +193,8 @@ jwt.cookie.same-site=Lax
 # PAGES_BOT_EMAIL=pages-bot@example.com
 
 # Shared AI API keys (required only for the corresponding system AI features)
+# OCS Intelligence: leave blank to skip it and use the cloud fallbacks
+AI_HOUSE_API_KEY=
 GEMINI_API_KEY=your-gemini-api-key-here
 # Final system grading fallback; personal Groq keys do not require this key
 GROQ_API_KEY=your-groq-key-here
@@ -249,9 +251,15 @@ PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
   system Gemini → system Groq**. Teachers and students can connect their own keys in
   Profile. A teacher regrading a student's work never uses the student's keys.
 - Scheduled work, backlog and manually started queue runs use only the three school
-  options. Missing options are skipped. To use OCS Intelligence, an admin selects it
-  and a primary model under **AI queue → Night grading**. The model can answer during
-  the day even when night grading is off. See [provider fallback](docs/grading-architecture.md#provider-fallback).
+  options. OCS Intelligence can also answer during the day when night grading is off.
+  See [provider fallback](docs/grading-architecture.md#provider-fallback).
+- For OCS Intelligence, set **only `AI_HOUSE_API_KEY`** in the Spring server's `.env`.
+  The preset, endpoint and primary/backup models come from `ai.house.default-preset`,
+  `ai.house.ocs.url` and `ai.house.ocs.models` in [application.properties](src/main/resources/application.properties).
+  Set `AI_HOUSE_PRESET`, `AI_HOUSE_URL` or `AI_HOUSE_MODELS` only to override the defaults.
+  Saved **AI queue → Night grading** settings take precedence, including **None**.
+  After redeploying, check that tab as an admin and click **Test connection**, then
+  **Send test prompt**. A missing OCS key logs `house:key_missing` and skips to system Gemini.
 - `AI_KEY_ENCRYPTION_KEY` encrypts personal keys and the house API key saved in the UI. Generate it once
   with `openssl rand -base64 32`, store it securely, and use the same value on every Spring
   instance. Back it up separately from the database. Replacing or losing it makes existing

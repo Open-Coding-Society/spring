@@ -76,7 +76,7 @@
                 <label class="d-block">Model server<br><select id="ngPreset" class="g-input"></select></label>
                 <label class="d-block mt-2">Server URL (OpenAI-compatible, ends in /v1)<br>
                     <input type="text" id="ngUrl" class="g-input" style="width:100%" placeholder="http://gpu-box:11434/v1"></label>
-                <label class="d-block mt-2">API key (optional)<br>
+                <label class="d-block mt-2">API key (required for OCS Intelligence)<br>
                     <input type="password" id="ngKey" class="g-input" style="width:100%" autocomplete="new-password"
                         placeholder="Leave blank to keep the saved key"></label>
                 <div class="g-sub" id="ngKeyState"></div>
@@ -241,6 +241,7 @@
     const ZONES = ['America/Los_Angeles', 'America/Denver', 'America/Phoenix', 'America/Chicago', 'America/New_York', 'UTC'];
     let presets = [];
     let canEdit = false;
+    let keySet = false;
 
     document.querySelectorAll('.g-tab[data-tab]').forEach(tab => tab.addEventListener('click', () => {
         document.querySelectorAll('.g-tab[data-tab]').forEach(other => {
@@ -257,7 +258,7 @@
     async function loadStatus() {
         try {
             const s = await api('/api/night-grading/status');
-            const house = !s.houseConfigured ? 'None configured'
+            const house = !s.houseConfigured ? (s.models.length ? 'API key missing' : 'None configured')
                 : s.houseAvailable ? esc(s.models.join(' → '))
                 : `Unreachable${s.houseDownUntil ? ', retry ' + esc(new Date(s.houseDownUntil).toLocaleTimeString()) : ''}`;
             $('nightStats').innerHTML = `
@@ -290,11 +291,15 @@
     let modelRequest = 0;
     async function loadModels() {
         const url = $('ngUrl').value.trim();
+        const request = ++modelRequest;
         if (!canEdit || $('ngPreset').value === 'NONE' || !url) {
             $('ngTestMsg').textContent = '';
             return;
         }
-        const request = ++modelRequest;
+        if (presetById($('ngPreset').value).requiresKey && !keySet && !$('ngKey').value.trim()) {
+            $('ngTestMsg').textContent = 'Set AI_HOUSE_API_KEY on the server or enter a key to test this connection.';
+            return;
+        }
         $('ngTestMsg').textContent = 'Loading models…';
         try {
             const r = await api('/api/night-grading/settings/test-connection',
@@ -331,6 +336,7 @@
         const s = body.settings;
         presets = body.presets;
         canEdit = body.canEdit;
+        keySet = s.apiKeySet;
         $('ngEnabled').checked = s.enabled;
         $('ngStart').value = s.windowStart;
         $('ngEnd').value = s.windowEnd;
@@ -349,7 +355,7 @@
         $('nightFields').disabled = !canEdit;
         $('nightReadOnly').hidden = canEdit;
         $('ngChanged').textContent = s.updatedAt
-            ? `Last changed by ${s.updatedBy || 'unknown'} at ${when(s.updatedAt)}.` : 'Using the server (.env) defaults.';
+            ? `Last changed by ${s.updatedBy || 'unknown'} at ${when(s.updatedAt)}.` : 'Using the server defaults.';
         applyPreset(false);
         loadModels();
     }

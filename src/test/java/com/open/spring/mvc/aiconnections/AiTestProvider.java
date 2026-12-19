@@ -36,7 +36,7 @@ public final class AiTestProvider {
     public static AiHouseModelClient house(String baseUrl) {
         var settings = mock(AiHouseSettingsRepository.class);
         when(settings.current()).thenReturn(new AiHouseSettingsRepository.HouseSettings(false, "22:00", "06:00",
-                "UTC", AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, baseUrl, "qwen", "", 30, false, Map.of(), null, null));
+                "UTC", AiHouseSettingsRepository.Preset.CUSTOM, baseUrl, "qwen", "", 30, false, Map.of(), null, null));
         return new AiHouseModelClient(settings, new ObjectMapper());
     }
 

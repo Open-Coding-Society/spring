@@ -6,9 +6,9 @@ grading, `AiGradingRouter` (see [provider fallback](grading-architecture.md#prov
 the requesting teacher's Gemini and Groq keys first, then the house model, then system
 Gemini and system Groq. The worker uses the scan's authenticated initiator, never the
 students being compared. A deleted account leaves only school providers.
-OCS Intelligence (`https://ai.opencodingsociety.com/v1`, the school's hosted models) is the house
-model when an admin chooses the **OCS Intelligence** preset on the Night grading tab of
-`/mvc/synergy/ai-queue`. Teachers need no key of their own.
+OCS Intelligence is the default house provider when the server has `AI_HOUSE_API_KEY`.
+Admins can override it on the Night grading tab of `/mvc/synergy/ai-queue`.
+Teachers need no key of their own.
 Pages starts it from the Submissions page's Teacher Dashboard (Lessons tab, Check similarity).
 HTTP walkthrough: [api/similarity.http](../api/similarity.http).
 

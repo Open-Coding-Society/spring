@@ -115,8 +115,8 @@ Configure these in the environment of the Spring process, or its ignored `.env`:
 | Setting | Requirement |
 | --- | --- |
 | `AI_KEY_ENCRYPTION_KEY` | Stable Base64-encoded 32-byte key for stored personal keys and a house key saved in the UI |
-| `AI_HOUSE_PRESET` / `AI_HOUSE_MODELS` | `OCS_INTELLIGENCE` and `primary,backup` model IDs (backup optional). Admin settings under **AI queue → Night grading** take precedence. A primary model is required. |
-| `AI_HOUSE_API_KEY` / `AI_HOUSE_TIMEOUT_SECONDS` | House credential if required by the server; background timeout per request (default 900 seconds) |
+| `AI_HOUSE_API_KEY` | The only setting needed for the default OCS Intelligence server. Without it or a saved key, the router logs `house:key_missing` and tries system Gemini. |
+| `AI_HOUSE_PRESET` / `AI_HOUSE_URL` / `AI_HOUSE_MODELS` / `AI_HOUSE_TIMEOUT_SECONDS` | Optional overrides. See `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` (`primary,backup`) and `ai.house.timeout-seconds` in `application.properties`. Saved **AI queue → Night grading** settings win. |
 | `GROQ_GRADING_MODEL` | Changes the model for personal and system Groq requests; the default model is `groq.grading-model` in `src/main/resources/application.properties`. Override only with an available, school-approved model supporting JSON output. Explicitly blank disables Groq. |
 | `GROQ_API_KEY` | Optional system Groq credential, last in both orders |
 | `GROQ_SERVER` / `groq.api.url` | Groq chat-completions endpoint for personal and system requests; default in `application.properties` |
@@ -174,8 +174,9 @@ then deploy the backend before Pages. No frontend secrets or Flask changes are r
    `available: true` and the intended providers' `modelConfigured: true`, without keys.
    Preserve credentialed CORS for the Pages origin and the existing `X-Origin: client`
    request header. No new CORS domain or browser-visible secret is introduced.
-7. Select **OCS Intelligence** and a primary model in **AI queue → Night grading**.
-   Test the connection and send a test prompt. These checks target only the house server.
+7. For OCS Intelligence, set `AI_HOUSE_API_KEY` in the server environment before deployment.
+   Check **AI queue → Night grading** for saved overrides, then use **Test connection**
+   and **Send test prompt**. These checks target only the house server.
 8. Users connect eligible personal keys through production Profile Settings; local saved
    credentials are not transferred. Verify one authorized test submission saves and grades,
    then verify operational Gemini failure can fall back to Groq. A user without personal

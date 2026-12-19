@@ -88,8 +88,8 @@ public class AssignmentNightGradingService {
     }
 
     /** Every few minutes: start a run when the window is open and work is waiting. */
-    @Scheduled(initialDelayString = "${assignments.night-grading.initial-delay-ms:90000}",
-            fixedDelayString = "${assignments.night-grading.tick-ms:300000}")
+    @Scheduled(initialDelayString = "${assignments.night-grading.initial-delay-ms}",
+            fixedDelayString = "${assignments.night-grading.tick-ms}")
     public void tick() {
         try {
             if (!settings.isNightWindowOpen()) {

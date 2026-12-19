@@ -154,7 +154,7 @@ public class NightGradingApiRestController {
     private Map<String, Object> settingsBody(Person person) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("settings", settings.current());
-        body.put("presets", AiHouseSettingsRepository.presets());
+        body.put("presets", settings.presets());
         body.put("canEdit", isAdmin(person));
         body.put("storageAvailable", settings.isStorageAvailable());
         body.put("keyEncryptionAvailable", cipher.isAvailable());

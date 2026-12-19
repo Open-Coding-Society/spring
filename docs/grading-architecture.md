@@ -247,8 +247,9 @@ of the alternate Gemini model (`gemini.api.rubric-fallback-url`, same server onl
 answer, before any grade write. Retries share the original revision and cannot displace a
 manual override. If every option fails, the submission stays saved.
 
-Under **AI queue → Night grading**, select **OCS Intelligence** and a primary model to use
-the school's server. Another configured house server occupies the same slot. The schedule
+Set `AI_HOUSE_API_KEY` to use the school's default OCS Intelligence models. Without a key,
+`house:key_missing` skips OCS without sending work. Other house servers can run without a key.
+Another configured house server occupies the same slot. The schedule
 controls automatic passes, not model availability. Interactive house requests share the
 task's existing timeout across primary, optional backup and JSON-mode retry. Background requests use
 the configured house timeout per request. Cloud attempts have their own timeouts, so a
@@ -276,8 +277,8 @@ the night run grades against the current default rubric. `SubmissionAiGrader` an
 `SubmissionGradingService` enforce the usual revision, closure and manual-grade rules.
 
 - `aiconnections/AiHouseModelClient` speaks the OpenAI-compatible API (`{url}/chat/completions`, `{url}/models`) that Ollama, vLLM and llama.cpp serve. It tries the primary model, then the backup; strips Qwen `<think>` blocks; and after a failed connection skips the server for 10 minutes.
-- `aiconnections/AiHouseSettingsRepository` holds the settings in `ai_house_settings` (name/value rows). A value saved on the page wins; otherwise these `.env` keys apply: `AI_HOUSE_PRESET` (for example `OCS_INTELLIGENCE`, the school's models at `https://ai.opencodingsociety.com/v1`), `AI_HOUSE_URL`, `AI_HOUSE_MODELS` (`primary,backup`), `AI_HOUSE_API_KEY`, `AI_HOUSE_TIMEOUT_SECONDS` (900), `NIGHT_GRADING_ENABLED`, `NIGHT_GRADING_START`, `NIGHT_GRADING_END`, `NIGHT_GRADING_ZONE`. A saved API key is encrypted with `AI_KEY_ENCRYPTION_KEY` and never returned.
-- The **Night grading** tab on `/mvc/synergy/ai-queue` shows the status and has a "Run night pass now" button. Admins edit the settings there: the model server dropdown comes from `AiHouseSettingsRepository.Preset` (its URL is a default the admin can edit, since in Docker `localhost` is the container), and the model dropdowns fill from the server's model list when the tab opens, the server or URL changes, or **Test connection** is clicked. When the GPU box is ready, add a preset line with its URL and models and it appears in the dropdown. Teachers see the settings read-only.
+- `aiconnections/AiHouseSettingsRepository` reads `ai.house.*` and `assignments.night-grading.*` from [application.properties](../src/main/resources/application.properties). `ai.house.default-preset`, `ai.house.ocs.url` and `ai.house.ocs.models` supply the OCS defaults for grading and the preset dropdown. Optional `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS` (`primary,backup`), `AI_HOUSE_TIMEOUT_SECONDS` and `NIGHT_GRADING_*` overrides apply before saved `ai_house_settings` rows. A URL alone selects a custom server, not the OCS models. A saved API key is encrypted with `AI_KEY_ENCRYPTION_KEY` and never returned.
+- The **Night grading** tab on `/mvc/synergy/ai-queue` shows status and has a "Run night pass now" button. Admins can change the preset, URL and models; teachers see them read-only. **Test connection** lists the server's models, while **Send test prompt** uses the effective settings. Saved settings, including **None**, take precedence. **Reset to defaults** removes all saved settings, including a saved key.
 
 ## REST operations
 
@@ -304,7 +305,7 @@ Every route requires a signed-in account.
 | GET | `/api/night-grading/status` | signed in | | `Status` |
 | POST | `/api/night-grading/run-now` | teacher | | `StartResult` (202 started, 409 busy) |
 | GET | `/api/night-grading/settings` | teacher | | settings, presets, `canEdit` |
-| PUT, DELETE | `/api/night-grading/settings` | admin | `Changes` / none (reset to `.env`) | settings |
+| PUT, DELETE | `/api/night-grading/settings` | admin | `Changes` / none (reset to server defaults) | settings |
 | POST | `/api/night-grading/settings/test-connection` | admin | `ConnectionTest` | `ModelList` |
 | POST | `/api/night-grading/settings/test-prompt` | admin | | model and elapsed time |
 

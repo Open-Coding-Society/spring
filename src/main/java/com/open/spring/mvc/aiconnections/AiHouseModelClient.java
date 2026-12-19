@@ -63,9 +63,14 @@ public class AiHouseModelClient {
         this.clock = clock;
     }
 
-    /** A server URL and a primary model are set, and the preset isn't None. */
+    /** A server, primary model and any required credential are configured. */
     public boolean isConfigured() {
-        return settings.current().modelConfigured();
+        var current = settings.current();
+        return current.modelConfigured() && !current.keyMissing();
+    }
+
+    public boolean keyMissing() {
+        return settings.current().keyMissing();
     }
 
     /** Configured, and not marked down after a failed connection. */
@@ -99,6 +104,9 @@ public class AiHouseModelClient {
         }
         Instant deadline = interactive ? clock.instant().plus(prompt.timeout()) : null;
         String key = settings.apiKey();
+        if (current.preset().requiresKey() && (key == null || key.isBlank())) {
+            throw new AiProviderFailure(true, "OCS Intelligence requires an API key.");
+        }
         AiProviderFailure last = null;
         for (String model : current.models()) {
             long started = System.nanoTime();
