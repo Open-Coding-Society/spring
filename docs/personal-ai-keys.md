@@ -95,7 +95,7 @@ AI route task=grading submission=1930 mode=live result=served by=system/groq ela
 The line is INFO when the first provider tried answers and WARN when any attempt failed or
 none answered. `result` is `served by=<source/provider>`, `exhausted` (every option skipped or
 failed), `stopped` (a safety refusal, interruption or non-retryable request) or `error`. A step
-shows its skip reason (`model_unconfigured`, `server_unreachable`, `key_missing`,
+shows its skip reason (`model_unconfigured`, `server_unreachable`, `server_not_responding`, `key_missing`,
 `duplicate_credential`, `output_budget_exceeded`) or its outcome and time (`ok`, `http_<status>`,
 `invalid_answer`, `failed` for a timeout or connection problem). A 402 on the last step tried
 means nothing after it was configured, not that fallback was skipped.

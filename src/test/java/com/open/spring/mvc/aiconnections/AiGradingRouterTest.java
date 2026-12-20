@@ -5,6 +5,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,13 +78,14 @@ class AiGradingRouterTest {
         verifyNoInteractions(school);
     }
     @Test void schoolFirstOnlyLooksUpTheRequesterAfterAllSchoolOptionsFail() {
-        when(school.generate(eq(GRADE), eq(true), any())).thenThrow(new AiProviderFailure(true, "down"));
+        // A batch or scan gives the house model its configured timeout, not the single-task budget.
+        when(school.generate(eq(GRADE), eq(false), any())).thenThrow(new AiProviderFailure(true, "down"));
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
         doReturn("result").when(client).generate(AiProvider.groq, "personal-groq", GRADE);
 
         assertEquals("result", router.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text));
         var order = inOrder(school, client, connections);
-        order.verify(school).generate(eq(GRADE), eq(true), any());
+        order.verify(school).generate(eq(GRADE), eq(false), any());
         order.verify(client).generate(AiProvider.gemini, "system-gemini", GRADE);
         order.verify(client).generate(AiProvider.groq, "system-groq", GRADE);
         order.verify(connections).credential(42, AiProvider.gemini);
@@ -116,7 +121,7 @@ class AiGradingRouterTest {
         verify(client).generate(AiProvider.gemini, "system-gemini", GRADE);
     }
     @Test void schoolFirstStopsBeforeLookingUpPersonalKeysAfterARefusal() {
-        when(school.generate(eq(GRADE), eq(true), any())).thenThrow(new AiProviderFailure(false, "refused"));
+        when(school.generate(eq(GRADE), eq(false), any())).thenThrow(new AiProviderFailure(false, "refused"));
         assertFalse(assertThrows(AiProviderFailure.class,
                 () -> router.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text)).isOperational());
         verifyNoInteractions(connections, client);
@@ -421,25 +426,87 @@ class AiGradingRouterTest {
             assertEquals("rubric", overnight.generate(AiPrompt.rubric("prompt"), null));
             verifyNoInteractions(http, connections);
         }
-        @Test void timeoutIsOperationalAndTriesTheBackup() throws Exception {
+        @Test void aSingleTaskTimeoutTriesTheBackupAndLeavesTheServerInService() throws Exception {
             configure();
             when(http.send(any(HttpRequest.class), any())).thenThrow(new HttpTimeoutException("slow"));
-            assertTrue(assertThrows(AiProviderFailure.class, () -> house.generate("prompt")).isOperational());
+            assertTrue(assertThrows(AiProviderFailure.class,
+                    () -> house.generate(GRADE, true, AiHouseModelClient.Reply::text)).isOperational());
             verify(http, times(2)).send(any(), any());
-            assertTrue(house.isAvailable()); // A slow model is not a dead server.
+            assertTrue(house.isAvailable()); // Big work can outlast 15 seconds on a healthy server.
         }
-        @Test void unreachableServerOpensTheBreakerUntilReset() throws Exception {
+        @Test void backgroundWorkThatTimesOutTakesTheServerOutOfServiceWithoutWaitingOnTheBackup() throws Exception {
+            configure();
+            when(http.send(any(HttpRequest.class), any())).thenThrow(new HttpTimeoutException("slow"));
+            when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
+            var overnight = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
+
+            assertEquals("cloud", overnight.generate(GRADE, null));
+            assertEquals(AiHouseHealth.Trouble.NOT_RESPONDING, house.trouble());
+            assertEquals("cloud", overnight.generate(GRADE, null));
+            verify(http, times(1)).send(any(), any()); // One long wait, not one per submission.
+        }
+        @ParameterizedTest @CsvSource({"502, UNREACHABLE", "503, UNREACHABLE", "504, NOT_RESPONDING"})
+        void gatewayErrorsTakeTheServerOutOfService(int status, AiHouseHealth.Trouble trouble) throws Exception {
+            configure();
+            when(response.statusCode()).thenReturn(status);
+            when(response.body()).thenReturn("<html>Bad Gateway</html>");
+            assertEquals(status, assertThrows(AiProviderFailure.class, () -> house.generate("prompt")).getHttpStatus());
+            assertEquals(trouble, house.trouble());
+            verify(http, times(1)).send(any(), any());
+        }
+        @Test void anOutOfServiceServerReturnsOnlyWhenADueCheckAnswers() throws Exception {
+            configure();
+            when(http.send(any(HttpRequest.class), any())).thenThrow(new java.net.ConnectException("refused"));
+            Instant start = Instant.parse("2026-03-02T15:00:00Z");
+            house.setClock(Clock.fixed(start, ZoneOffset.UTC));
+            assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
+            assertEquals(start.plus(Duration.ofMinutes(10)), house.downUntil());
+            house.checkIfDue();
+            verify(http, times(1)).send(any(), any()); // Not due yet.
+
+            Instant firstCheck = start.plus(Duration.ofMinutes(10));
+            house.setClock(Clock.fixed(firstCheck, ZoneOffset.UTC));
+            house.checkIfDue();
+            verify(http, times(2)).send(any(), any());
+            assertFalse(house.isAvailable());
+            assertEquals(firstCheck.plus(Duration.ofMinutes(20)), house.downUntil());
+
+            doReturn(response).when(http).send(any(HttpRequest.class), any());
+            when(response.body()).thenReturn(chat("OK"));
+            house.setClock(Clock.fixed(house.downUntil(), ZoneOffset.UTC));
+            house.checkIfDue();
+            assertTrue(house.isAvailable());
+            assertEquals(2, house.health().strikes());
+            var check = ArgumentCaptor.forClass(HttpRequest.class);
+            verify(http, times(3)).send(check.capture(), any());
+            assertEquals(60, check.getValue().timeout().orElseThrow().toSeconds());
+            assertTrue(published(check.getValue()).contains("\"max_tokens\":1"));
+
+            house.generate("prompt");
+            assertEquals(0, house.health().strikes()); // Real work answered.
+        }
+        @Test void anAdminResetReturnsTheServerAtOnce() throws Exception {
             configure();
             when(http.send(any(HttpRequest.class), any())).thenThrow(new java.net.ConnectException("refused"));
             assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
             assertFalse(house.isAvailable());
             assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
             verify(http, times(1)).send(any(), any());
-            house.setClock(Clock.offset(Clock.systemUTC(), AiHouseModelClient.BREAKER.plusSeconds(1)));
-            assertTrue(house.isAvailable());
-            house.setClock(Clock.systemUTC());
             house.resetBreaker();
             assertTrue(house.isAvailable());
+            assertEquals(0, house.health().strikes());
+        }
+        private String published(HttpRequest request) {
+            var body = new java.util.concurrent.atomic.AtomicReference<String>();
+            request.bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<>() {
+                public void onSubscribe(java.util.concurrent.Flow.Subscription s) { s.request(Long.MAX_VALUE); }
+                public void onNext(java.nio.ByteBuffer b) {
+                    body.set(java.nio.charset.StandardCharsets.UTF_8.decode(b).toString());
+                }
+                public void onError(Throwable t) { }
+                public void onComplete() { }
+            });
+            return body.get();
         }
         @Test void listModelsReadsOpenAiAndOllamaShapes() throws Exception {
             when(response.body()).thenReturn("{\"data\":[{\"id\":\"qwen3:32b\"},{\"id\":\"gemma4:27b\"}]}",

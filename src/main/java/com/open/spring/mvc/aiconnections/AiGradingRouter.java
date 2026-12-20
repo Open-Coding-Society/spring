@@ -123,13 +123,17 @@ public class AiGradingRouter {
             Supplier<T> request;
             if (step.source() == Source.HOUSE) {
                 if (house == null || !house.isAvailable()) {
+                    AiHouseHealth.Trouble trouble = house == null ? null : house.trouble();
                     String reason = house != null && house.keyMissing() ? "key_missing"
-                            : house != null && house.downUntil() != null ? "server_unreachable" : "model_unconfigured";
+                            : trouble != null ? trouble.reason() : "model_unconfigured";
                     route.skipped(step, reason);
                     logger.debug("AI provider skipped {} {} reason={}", context, target, reason);
                     continue;
                 }
-                request = () -> house.generate(prompt, requester != null, reply -> readAnswer.apply(reply.text()));
+                // Only a single task someone is waiting on gets the short budget; batches and scans
+                // give the house model its configured timeout.
+                boolean interactive = requester != null && order == Order.PERSONAL_FIRST;
+                request = () -> house.generate(prompt, interactive, reply -> readAnswer.apply(reply.text()));
             } else {
                 boolean configured = client.isConfigured(provider);
                 String key = configured ? credential(step, requesterId) : null;

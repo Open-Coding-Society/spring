@@ -254,9 +254,9 @@ manual override. If every option fails, the submission stays saved.
 Set `AI_HOUSE_API_KEY` to use the school's default OCS Intelligence models. Without a key,
 `house:key_missing` skips OCS without sending work. Other house servers can run without a key.
 Another configured house server occupies the same slot. The schedule
-controls automatic passes, not model availability. Interactive house requests share the
-task's existing timeout across primary, optional backup and JSON-mode retry. Background requests use
-the configured house timeout per request. Cloud attempts have their own timeouts, so a
+controls automatic passes, not model availability. House requests for a single task someone is
+waiting on share that task's existing timeout across primary, optional backup and JSON-mode retry.
+Batch regrades, similarity scans and background requests use the configured house timeout per request. Cloud attempts have their own timeouts, so a
 full route can take longer. Every request logs one `AI route` line naming who answered it, or
 that none did, with each step's skip reason or outcome in order (`docker compose logs web | grep 'AI route'`).
 See [provider diagnostics](personal-ai-keys.md#targeted-diagnostics).
@@ -281,7 +281,7 @@ a manual pass starts a new set of attempts. If an assignment rubric cannot be ge
 the night run grades against the current default rubric. `SubmissionAiGrader` and
 `SubmissionGradingService` enforce the usual revision, closure and manual-grade rules.
 
-- `aiconnections/AiHouseModelClient` speaks the OpenAI-compatible API (`{url}/chat/completions`, `{url}/models`) that Ollama, vLLM and llama.cpp serve. It tries the primary model, then the backup; strips Qwen `<think>` blocks; and after a failed connection skips the server for 10 minutes.
+- `aiconnections/AiHouseModelClient` speaks the OpenAI-compatible API (`{url}/chat/completions`, `{url}/models`) that Ollama, vLLM and llama.cpp serve. It tries the primary model, then the backup; strips Qwen `<think>` blocks; and when the server is down takes it [out of service](ai-house-model-architecture.md#when-the-server-is-down) (`aiconnections/AiHouseHealth`) until a one-token check, run on a widening schedule, finds it again.
 - `aiconnections/AiHouseSettingsRepository` reads `ai.house.*` and `assignments.night-grading.*` from [application.properties](../src/main/resources/application.properties). `ai.house.default-preset`, `ai.house.ocs.url` and `ai.house.ocs.models` supply the OCS defaults for grading and the preset dropdown. Optional `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS` (`primary,backup`), `AI_HOUSE_TIMEOUT_SECONDS` and `NIGHT_GRADING_*` overrides apply before saved `ai_house_settings` rows. A URL alone selects a custom server, not the OCS models. A saved API key is encrypted with `AI_KEY_ENCRYPTION_KEY` and never returned.
 - The **Night grading** tab on `/mvc/synergy/ai-queue` shows status and has a "Run night pass now" button. Admins can change the preset, URL and models; teachers see them read-only. **Test connection** lists the server's models, while **Send test prompt** uses the effective settings. Saved settings, including **None**, take precedence. **Reset to defaults** removes all saved settings, including a saved key.
 

@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import com.open.spring.mvc.aiconnections.AiHouseHealth;
 import com.open.spring.mvc.aiconnections.AiHouseModelClient;
 import com.open.spring.mvc.aiconnections.AiHouseSettingsRepository;
 
@@ -48,7 +49,8 @@ public class AssignmentNightGradingService {
     /** What the queue page shows about night grading. */
     public record Status(boolean enabled, String windowStart, String windowEnd, String zone, boolean windowOpen,
             boolean running, String preset, boolean houseConfigured, boolean houseAvailable, Instant houseDownUntil,
-            List<String> models, Waiting waiting, RunSummary lastRun, Instant lastCheckAt) {
+            AiHouseHealth.Snapshot houseHealth, List<String> models, Waiting waiting, RunSummary lastRun,
+            Instant lastCheckAt) {
     }
 
     /** Result of a manual start: started or busy. */
@@ -272,7 +274,8 @@ public class AssignmentNightGradingService {
         AiHouseSettingsRepository.HouseSettings current = settings.current();
         return new Status(current.enabled(), current.windowStart(), current.windowEnd(), current.zone(),
                 settings.isNightWindowOpen(), worker != null, current.preset().name(), house.isConfigured(),
-                house.isAvailable(), house.downUntil(), current.modelConfigured() ? current.models() : List.of(),
+                house.isAvailable(), house.downUntil(), house.health(),
+                current.modelConfigured() ? current.models() : List.of(),
                 waiting(), lastRun, lastCheckAt);
     }
 

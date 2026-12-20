@@ -90,9 +90,10 @@ provider use the same endpoint and model, but may use different keys.
 `GRADING` and `JSON` request JSON; `RUBRIC`, `TEXT` and `CHAT` request text.
 Interactive grading, plain text and ordinary JSON get 15 seconds, rubrics 20, chat 30,
 and JSON with a schema 60. Gemini receives the schema; Groq and OCS get JSON mode.
-Each cloud request has its own timeout. Live house attempts share **one** task deadline,
-including the format retry and backup. System house calls use `ai.house.timeout-seconds`
-per request. A slow primary can leave no time for a live backup.
+Each cloud request has its own timeout. In `live` mode, house attempts share **one** task deadline,
+including the format retry and backup. `school_first` and `system` house calls use
+`ai.house.timeout-seconds` per request, so batch regrades and similarity scans are not cut
+to 15 seconds. A slow primary can leave no time for a live backup.
 
 ## Add or change a model
 
@@ -181,8 +182,9 @@ path=[house:key_missing, system/gemini:http_402(38ms), system/groq:ok(900ms)]
 
 No work went to OCS, Gemini reported a billing error, and Groq supplied the accepted
 answer. `house:model_unconfigured` instead indicates no usable model configuration;
-check **None**, the base URL and the primary ID. `house:server_unreachable` means a
-connection failure put the server on a ten-minute hold. The backup shares that server.
+check **None**, the base URL and the primary ID. `house:server_unreachable` and
+`house:server_not_responding` mean the server is [out of service](ai-house-model-architecture.md#when-the-server-is-down)
+until a background check finds it again. The backup shares that server.
 
 The `AI route` line reports **one house step**. For the actual model ID, enable
 `logging.level.com.open.spring.mvc.aiconnections.AiHouseModelClient=INFO` and look for

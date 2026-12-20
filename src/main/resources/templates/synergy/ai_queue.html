@@ -258,9 +258,11 @@
     async function loadStatus() {
         try {
             const s = await api('/api/night-grading/status');
+            const health = s.houseHealth || {};
+            const nextCheck = s.houseDownUntil ? ', next check ' + esc(new Date(s.houseDownUntil).toLocaleTimeString()) : '';
             const house = !s.houseConfigured ? (s.models.length ? 'API key missing' : 'None configured')
-                : s.houseAvailable ? esc(s.models.join(' → '))
-                : `Unreachable${s.houseDownUntil ? ', retry ' + esc(new Date(s.houseDownUntil).toLocaleTimeString()) : ''}`;
+                : s.houseAvailable ? esc(s.models.join(' → ')) + (health.strikes ? ` (recovering after ${health.strikes} failure${health.strikes === 1 ? '' : 's'})` : '')
+                : (health.trouble === 'server_not_responding' ? 'Not responding' : 'Unreachable') + nextCheck;
             $('nightStats').innerHTML = `
                 <div class="g-stat"><b>${s.enabled ? (s.windowOpen ? 'Open now' : 'Closed') : 'Off'}</b>
                     <span>${esc(s.windowStart)}–${esc(s.windowEnd)} ${esc(s.zone)}</span></div>
