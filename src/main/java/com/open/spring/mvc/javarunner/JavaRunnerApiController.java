@@ -11,8 +11,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.util.Map;
+
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletRequestWrapper;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/run")
@@ -33,7 +38,7 @@ public class JavaRunnerApiController {
         this.restClient = runnerClient(builder, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         this.localJavaRunner = localJavaRunner;
 
-        final Dotenv dotenv = Dotenv.load();
+        final Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
 
         this.isProduction = Boolean.parseBoolean(dotenv.get("IS_PRODUCTION", "false"));
 
@@ -62,13 +67,50 @@ public class JavaRunnerApiController {
 
     @PostMapping("/java")
     public ResponseEntity<Map<String, String>> runJava(
-            @RequestBody Map<String, String> body) {
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request) {
 
-        if (isProduction) {
+        // /run/** needs no login, and the local runner compiles and runs the code as this
+        // server's own process, with no sandbox. So it only serves a developer calling
+        // from the same machine. A request that came through a proxy (nginx sets the
+        // forwarding headers) or from another host goes to the sandboxed Docker runner,
+        // even when IS_PRODUCTION was left unset.
+        if (isProduction || !isDirectLocalRequest(request)) {
             return runInDocker(body);
         }
 
         return runLocally(body);
+    }
+
+    static boolean isDirectLocalRequest(HttpServletRequest request) {
+        // Spring's forwarded-header support wraps the request, hides the X-Forwarded-*
+        // headers and reports the first X-Forwarded-For address as getRemoteAddr(), and a
+        // caller can write that header itself. So read the request as the server received it.
+        ServletRequest raw = request;
+        while (raw instanceof ServletRequestWrapper wrapper) {
+            raw = wrapper.getRequest();
+        }
+        if (!(raw instanceof HttpServletRequest received)) {
+            return false;
+        }
+
+        if (received.getHeader("X-Forwarded-For") != null
+                || received.getHeader("Forwarded") != null
+                || received.getHeader("X-Real-IP") != null) {
+            return false;
+        }
+
+        String remote = received.getRemoteAddr();
+        if (remote == null) {
+            return false;
+        }
+
+        try {
+            // An IP literal is parsed here, never looked up.
+            return InetAddress.getByName(remote).isLoopbackAddress();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private ResponseEntity<Map<String, String>> runInDocker(
