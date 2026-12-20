@@ -18,7 +18,7 @@ Chat, hints, reviews, similarity scans, rubrics, grading
      AiProviderClient   AiHouseModelClient
      |             |       |
    Gemini         Groq   OCS Intelligence API by default
-   personal or system    Primary model, then optional backup
+   personal or system    the key's listed models, in the server's order
 ```
 
 The branches show **who implements each call**, not the order of attempts.
@@ -32,8 +32,9 @@ See the [application and component diagrams][diagrams] for the surrounding servi
 ## Which model runs first?
 
 There are two independent orders. The router orders **providers and credentials**.
-Inside the `house` step, the house client orders **model IDs at one API endpoint**.
-Switching the primary and backup does not move OCS ahead of a teacher's personal Gemini.
+Inside the `house` step, the house client asks **the models the server lists for
+its key**, in the server's order ([which model answers](ai-house-model-architecture.md#which-model-answers)).
+Changing the models on the key does not move OCS ahead of a teacher's personal Gemini.
 
 | [Router][router] log mode | When | Attempt order |
 | --- | --- | --- |
@@ -60,10 +61,10 @@ than becoming a background job.
 
 | Desired change | Where to make it |
 | --- | --- |
-| Try a different OCS model first for everyone | Swap **Primary model** and **Backup model** in the AI queue, or change the configured model pair below. No Java change. |
+| Try a different OCS model first for everyone | Ask OCS to put that model first on Spring's key. Spring follows within `ai.house.models-refresh-minutes` (10). No Java or Spring setting change. |
 | Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.SCHOOL][router]. This affects all three modes. |
 | Try school providers first for chat but keep personal keys first for interviews | Pass `Order.SCHOOL_FIRST` with the authenticated requester at the chat call site. Chat currently uses the default order. |
-| Let OCS choose a model based on the task | Spring requests the same configured IDs across tasks today. The [proposed purpose field](ai-house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
+| Let OCS choose a model based on the task | Spring asks the same listed models, in the same order, for every task today. The [proposed purpose field](ai-house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
 
 Do not pass `null` just to prefer OCS for a live user: that removes personal fallback
 and changes the timeout. Server queues stay school-only even when started manually.
@@ -76,10 +77,10 @@ and changes the timeout. Server queues stay school-only even when started manual
 | --- | --- | --- | --- |
 | Java entry | [AiProviderClient.generate][cloud], Gemini branch | [AiProviderClient.generate][cloud], Groq branch | [AiHouseModelClient.generate][house] |
 | Credential | Personal or system, `x-goog-api-key` | Personal or system, bearer | School house key, bearer. No personal OCS step. |
-| Model selection | Model is in the generation URL | `model` in the request body | `model` in the request body, one ID per attempt |
+| Model selection | Model is in the generation URL | `model` in the request body | `model` in the request body: each model from `GET /models` in turn |
 | Request | `generateContent`, `contents` and optional `generationConfig` | Chat completions, `messages`, optional JSON mode | Chat completions, `messages`, `stream: false`, optional JSON mode |
 | Answer | Join non-thought text parts of the first candidate | [AiAnswer.chatText][answer] | Same parser as Groq; ignores reasoning and strips `<think>` blocks |
-| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit | Can retry a rejected JSON format without `response_format`, then try a distinct backup on a retryable failure |
+| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit | Can retry a rejected JSON format without `response_format`, then ask the next listed model on a retryable failure. A failing model is tried last for a while ([which model answers](ai-house-model-architecture.md#which-model-answers)). |
 
 [AiProvider][provider] lists the two cloud providers supported by Profile. It is **not**
 a catalog of all models. `HOUSE` is a separate credential source with its own settings,
@@ -91,9 +92,10 @@ provider use the same endpoint and model, but may use different keys.
 Interactive grading, plain text and ordinary JSON get 15 seconds, rubrics 20, chat 30,
 and JSON with a schema 60. Gemini receives the schema; Groq and OCS get JSON mode.
 Each cloud request has its own timeout. In `live` mode, house attempts share **one** task deadline,
-including the format retry and backup. `school_first` and `system` house calls use
-`ai.house.timeout-seconds` per request, so batch regrades and similarity scans are not cut
-to 15 seconds. A slow primary can leave no time for a live backup.
+including the list read, the format retry and every listed model. `school_first` and `system`
+house calls wait up to `ai.house.timeout-seconds` (900) for each model, so batch regrades and
+similarity scans are not cut to 15 seconds. In a live request, a slow first model can leave no
+time for the next.
 
 ## Add or change a model
 
@@ -102,25 +104,32 @@ only when a server needs a different value. Never put credentials in the guide, 
 
 | Target | Shipped settings | Deployment overrides |
 | --- | --- | --- |
-| OCS Intelligence | `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` | Normally only `AI_HOUSE_API_KEY`. Optional `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS` (`primary,backup` or just `primary`). |
+| OCS Intelligence | `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.models-refresh-minutes`, `ai.house.timeout-seconds` | Normally only `AI_HOUSE_API_KEY`. Optional `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_MODELS_REFRESH_MINUTES`, `AI_HOUSE_TIMEOUT_SECONDS`. There are no model settings: the models come from the key's `GET /models` list. The retired `AI_HOUSE_MODELS` is ignored with a warning. |
 | Gemini | `gemini.api.url`, `gemini.api.rubric-fallback-url` | `GEMINI_API_URL`, `GEMINI_RUBRIC_FALLBACK_URL`; school key `GEMINI_API_KEY` |
 | Groq | `groq.api.url`, `groq.grading-model` | `GROQ_SERVER`, `GROQ_GRADING_MODEL`; school key `GROQ_API_KEY`. An explicitly blank model disables Groq. |
 
 ### Roll out a new OCS model without changing Java
 
-1. **OCS Intelligence:** serve the model under a stable ID. List it in `GET /models`
-   relative to the API base and accept that exact ID at `POST /chat/completions`.
-   Return OpenAI-compatible `choices[0].message.content` as a string. Confirm the
-   service key can generate, not just list models.
-2. **Spring admin:** open **AI queue > Night grading** (`/mvc/synergy/ai-queue`).
-   Select OCS Intelligence and **Test connection**. This lists models without saving.
-   Choose the new ID as primary and keep the previous working ID as backup. **Save**.
-3. **Both teams:** use **Send test prompt** and check which model answered. This tests
-   the saved house settings only; a backup can answer. It does not test a grading rubric
-   or cloud fallback. Next, grade a synthetic assignment and verify the result below.
-4. **Roll back** by restoring the previous selection and saving. To ship the new pair
-   for all installations, change `ai.house.ocs.models` and redeploy. Existing saved
-   selections will still win.
+1. **OCS Intelligence:** serve the model and add it to a key. `GET /models`
+   relative to the API base must list it, and `POST /chat/completions` must accept
+   that exact ID and return OpenAI-compatible `choices[0].message.content` as a
+   string. Confirm the key can generate with it, not just list it. To try the
+   model by itself, give a test deployment of Spring a separate key that lists
+   only the new model. Otherwise add it at the end of Spring's key, where it
+   answers only when the models before it fail.
+2. **Spring:** nothing to change or save. Spring reads the list again within
+   `ai.house.models-refresh-minutes` (10). On **AI queue > Night grading**
+   (`/mvc/synergy/ai-queue`), **Test connection** shows what the key lists, and
+   **Send test prompt** resets House, reads the list at once and asks the models
+   in order.
+3. **Both teams:** **Send test prompt** names the model that answered, which is
+   the first listed model that could. It does not test a chosen model, a grading
+   rubric or cloud fallback. Compare the new model with the others in the
+   **House models** table and the `House model answered model=...` log lines.
+   Then grade a synthetic assignment and verify the result below.
+4. **Promote** the model by moving it up the key's list at OCS. **Roll back** by
+   restoring the key's previous models. Spring follows either change within 10
+   minutes, with no Spring save or redeploy.
 
 [House settings][settings] resolve each field from saved `ai_house_settings` first,
 then deployment overrides, then shipped defaults. A saved **None** disables the house
@@ -168,7 +177,7 @@ the result to points. The model does not write grades or decide manual overrides
 
 **An HTTP 200 is not a successful grade.** The feature checks each answer inside
 `generate(prompt, requester, readAnswer)`. Throw `AiProviderFailure.InvalidAnswer`
-for an unusable result so the backup or next provider can try. Keep writes out of the
+for an unusable result so the next listed model or provider can try. Keep writes out of the
 callback: [SubmissionAiGrader][grader] records at most one result against the original
 revision. A changed revision, closed assignment or manual override still matters.
 
@@ -181,15 +190,16 @@ path=[house:key_missing, system/gemini:http_402(38ms), system/groq:ok(900ms)]
 ```
 
 No work went to OCS, Gemini reported a billing error, and Groq supplied the accepted
-answer. `house:model_unconfigured` instead indicates no usable model configuration;
-check **None**, the base URL and the primary ID. `house:server_unreachable` and
-`house:server_not_responding` mean the server is [out of service](ai-house-model-architecture.md#when-the-server-is-down)
-until a background check finds it again. The backup shares that server.
+answer. `house:model_unconfigured` instead means no house server is chosen; check for
+a saved **None** and the base URL. `house:server_unreachable`, `house:server_not_responding`
+and `house:no_models_listed` mean the server is [out of service](ai-house-model-architecture.md#when-the-server-is-down)
+until a background check finds it again.
 
 The `AI route` line reports **one house step**. For the actual model ID, enable
 `logging.level.com.open.spring.mvc.aiconnections.AiHouseModelClient=INFO` and look for
-`House model answered model=...` or `House model failed model=...`. Check the grading
-outcome separately. Do not log keys, provider bodies or student work.
+`House model list read models=...`, `House model answered model=...` or
+`House model failed model=...`. Check the grading outcome separately. Do not log
+keys, provider bodies or student work.
 
 Missing keys, duplicate credentials for the same provider and oversized Groq grading
 output are skipped. [Retryable failures][failure] include quota errors, timeouts,
@@ -199,12 +209,12 @@ the route. See [route diagnostics][diagnostics] and [grading policy][policy].
 Run the focused checks from the repository root; these use test providers, not live keys:
 
 ```sh
-./mvnw test -Dtest='AiGradingRouterTest,AiProviderClientTest,AiProviderConfigurationTest,GroqOutputBudgetTest,AiRubricAssessmentTest'
+./mvnw test -Dtest='AiGradingRouterTest,AiProviderClientTest,AiProviderConfigurationTest,GroqOutputBudgetTest,AiRubricAssessmentTest,AiHouseModelClientTest,AiHouseModelRosterTest,AiHouseHealthTest,AiHouseSettingsRepositoryTest'
 ```
 
 When changing order, assert the actual call sequence and which keys were **never**
 read, not just the final answer. [Router tests][tests] cover live and system paths,
-invalid primary answers, missing keys, timeouts and refusals.
+an unusable answer from one house model, missing keys, timeouts and refusals.
 
 [diagrams]: ../.github/modernize/assessment/engines/facts/architecture-diagram.md
 [router]: ../src/main/java/com/open/spring/mvc/aiconnections/AiGradingRouter.java

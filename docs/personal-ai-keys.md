@@ -25,7 +25,9 @@ depleted credits (HTTP 402), rate limits, outages, timeouts, model capacity limi
 incomplete or invalid answers advance to the next option. Safety refusals and interruptions
 stop the request. Cloud request timeouts preserve each task's existing budget: 15 seconds for
 grading and ordinary text, 20 seconds for rubrics, 30 seconds for chat and 60 seconds for setup
-report review. The house models share that task-specific budget across primary, backup and JSON-mode retry.
+report review. In a single task someone started, the house step shares that budget across the model
+list read, every listed model and the JSON-mode retry; batch and overnight house calls instead wait up
+to `ai.house.timeout-seconds` (900) for each model.
 If grading fails the submission remains saved and manual grading stays available.
 Key checks, the house server test prompt and audio transcription are not routed text requests.
 
@@ -95,7 +97,7 @@ AI route task=grading submission=1930 mode=live result=served by=system/groq ela
 The line is INFO when the first provider tried answers and WARN when any attempt failed or
 none answered. `result` is `served by=<source/provider>`, `exhausted` (every option skipped or
 failed), `stopped` (a safety refusal, interruption or non-retryable request) or `error`. A step
-shows its skip reason (`model_unconfigured`, `server_unreachable`, `server_not_responding`, `key_missing`,
+shows its skip reason (`model_unconfigured`, `server_unreachable`, `server_not_responding`, `no_models_listed`, `key_missing`,
 `duplicate_credential`, `output_budget_exceeded`) or its outcome and time (`ok`, `http_<status>`,
 `invalid_answer`, `failed` for a timeout or connection problem). A 402 on the last step tried
 means nothing after it was configured, not that fallback was skipped.
@@ -122,7 +124,7 @@ Configure these in the environment of the Spring process, or its ignored `.env`:
 | --- | --- |
 | `AI_KEY_ENCRYPTION_KEY` | Stable Base64-encoded 32-byte key for stored personal keys and a house key saved in the UI |
 | `AI_HOUSE_API_KEY` | The only setting needed for the default OCS Intelligence server. Without it or a saved key, the router logs `house:key_missing` and tries system Gemini. |
-| `AI_HOUSE_PRESET` / `AI_HOUSE_URL` / `AI_HOUSE_MODELS` / `AI_HOUSE_TIMEOUT_SECONDS` | Optional overrides. See `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.ocs.models` (`primary,backup`) and `ai.house.timeout-seconds` in `application.properties`. Saved **AI queue → Night grading** settings win. |
+| `AI_HOUSE_PRESET` / `AI_HOUSE_URL` / `AI_HOUSE_TIMEOUT_SECONDS` / `AI_HOUSE_MODELS_REFRESH_MINUTES` | Optional overrides. See `ai.house.default-preset`, `ai.house.ocs.url`, `ai.house.timeout-seconds` and `ai.house.models-refresh-minutes` in `application.properties`. Saved **AI queue → Night grading** settings win for the preset, URL, key and timeout. There is no model setting: Spring asks the models the server lists for its key, and the retired `AI_HOUSE_MODELS` is ignored with a warning at startup. |
 | `GROQ_GRADING_MODEL` | Changes the model for personal and system Groq requests; the default model is `groq.grading-model` in `src/main/resources/application.properties`. Override only with an available, school-approved model supporting JSON output. Explicitly blank disables Groq. |
 | `GROQ_API_KEY` | Optional system Groq credential, last among school providers |
 | `GROQ_SERVER` / `groq.api.url` | Groq chat-completions endpoint for personal and system requests; default in `application.properties` |

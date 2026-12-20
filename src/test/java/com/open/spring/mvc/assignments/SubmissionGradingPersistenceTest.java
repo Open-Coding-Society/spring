@@ -241,7 +241,7 @@ class SubmissionGradingPersistenceTest {
             var keys = mock(AiConnectionService.class);
             when(keys.credential(niko.getId(), AiProvider.gemini)).thenReturn(java.util.Optional.of("teacher-gemini"));
             when(keys.credential(niko.getId(), AiProvider.groq)).thenReturn(java.util.Optional.of("teacher-groq"));
-            var router = new AiGradingRouter(keys, cloud, AiTestProvider.house(base + "/house"), "test-gemini", "test-groq");
+            var router = new AiGradingRouter(keys, cloud, AiTestProvider.house(providers, "/house"), "test-gemini", "test-groq");
             var teacher = User.withUsername(niko.getUid()).password("unused").roles("TEACHER").build();
             SecurityContextHolder.getContext().setAuthentication(
                     UsernamePasswordAuthenticationToken.authenticated(teacher, null, teacher.getAuthorities()));

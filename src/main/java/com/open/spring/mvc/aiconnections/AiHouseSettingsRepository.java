@@ -29,9 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Night grading and house model settings. A value an admin saved on the AI queue page wins;
  * otherwise application.properties and its deployment overrides apply. Rows are name/value pairs in
- * ai_house_settings, so a new setting needs no migration. The API key is stored encrypted and
- * is never returned. Also answers whether the night window is open, since both the grader and
- * the night run need that without depending on each other.
+ * ai_house_settings, so a new setting needs no migration, and rows for retired settings (such as the
+ * old primary_model and backup_model) are simply not read. The API key is stored encrypted and is
+ * never returned. Also answers whether the night window is open, since both the grader and the night
+ * run need that without depending on each other.
  */
 @Repository
 public class AiHouseSettingsRepository implements ApplicationRunner {
@@ -61,24 +62,15 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
         }
     }
 
-    private record Server(String url, String primaryModel, String backupModel) {
-        static Server from(String url, String models) {
-            String[] ids = models.split(",", -1);
-            return new Server(trimSlash(url), ids[0].trim(), ids.length > 1 ? ids[1].trim() : "");
-        }
-    }
-
-    /** The effective settings; {@code sources} says per field whether it was "saved" or ".env". */
+    /**
+     * The effective settings; {@code sources} says per field whether it was "saved" or ".env". There
+     * are no model names: the house client uses the models the server lists for this key.
+     */
     public record HouseSettings(boolean enabled, String windowStart, String windowEnd, String zone,
-            Preset preset, String baseUrl, String primaryModel, String backupModel, int timeoutSeconds,
-            boolean apiKeySet, Map<String, String> sources, String updatedBy, String updatedAt) {
-        public List<String> models() {
-            return backupModel == null || backupModel.isBlank() || backupModel.equals(primaryModel)
-                    ? List.of(primaryModel) : List.of(primaryModel, backupModel);
-        }
-        public boolean modelConfigured() {
-            return preset != Preset.NONE && baseUrl != null && !baseUrl.isBlank()
-                    && primaryModel != null && !primaryModel.isBlank();
+            Preset preset, String baseUrl, int timeoutSeconds, boolean apiKeySet, Map<String, String> sources,
+            String updatedBy, String updatedAt) {
+        public boolean serverConfigured() {
+            return preset != Preset.NONE && baseUrl != null && !baseUrl.isBlank();
         }
         public boolean keyMissing() {
             return preset.requiresKey() && !apiKeySet;
@@ -87,18 +79,17 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
 
     /**
      * What an admin saves. {@code apiKey} null or blank keeps the saved key; {@code clearApiKey}
-     * removes it.
+     * removes it. Model fields a cached page still sends are ignored.
      */
     public record Changes(boolean enabled, String windowStart, String windowEnd, String zone, String preset,
-            String baseUrl, String primaryModel, String backupModel, Integer timeoutSeconds, String apiKey,
-            boolean clearApiKey) {
+            String baseUrl, Integer timeoutSeconds, String apiKey, boolean clearApiKey) {
         @Override public String toString() { return "Changes[apiKey redacted]"; }
     }
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
     private final AiKeyCipher cipher;
-    private final Map<Preset, Server> servers = new EnumMap<>(Preset.class);
+    private final Map<Preset, String> presetUrls = new EnumMap<>(Preset.class);
     private final Map<String, String> defaults = new HashMap<>();
     private final String defaultApiKey;
     private final int defaultTimeoutSeconds;
@@ -112,17 +103,21 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
     public AiHouseSettingsRepository(JdbcTemplate jdbc, DataSource dataSource, AiKeyCipher cipher, Environment env) {
         this.jdbc = jdbc; this.dataSource = dataSource; this.cipher = cipher;
         this.defaultApiKey = env.getRequiredProperty("ai.house.api-key").trim();
-        servers.put(Preset.NONE, new Server("", "", ""));
-        servers.put(Preset.CUSTOM, new Server("", "", ""));
-        servers.put(Preset.OLLAMA, new Server(env.getRequiredProperty("ai.house.ollama.url"), "", ""));
-        servers.put(Preset.VLLM, new Server(env.getRequiredProperty("ai.house.vllm.url"), "", ""));
-        servers.put(Preset.LLAMA_CPP, new Server(env.getRequiredProperty("ai.house.llama-cpp.url"), "", ""));
-        servers.put(Preset.OCS_INTELLIGENCE, Server.from(env.getRequiredProperty("ai.house.ocs.url"),
-                env.getRequiredProperty("ai.house.ocs.models")));
+        presetUrls.put(Preset.NONE, "");
+        presetUrls.put(Preset.CUSTOM, "");
+        presetUrls.put(Preset.OLLAMA, trimSlash(env.getRequiredProperty("ai.house.ollama.url")));
+        presetUrls.put(Preset.VLLM, trimSlash(env.getRequiredProperty("ai.house.vllm.url")));
+        presetUrls.put(Preset.LLAMA_CPP, trimSlash(env.getRequiredProperty("ai.house.llama-cpp.url")));
+        presetUrls.put(Preset.OCS_INTELLIGENCE, trimSlash(env.getRequiredProperty("ai.house.ocs.url")));
+        // .env is imported as a properties file, so its AI_HOUSE_MODELS is not relaxed to ai.house.models.
+        List<String> retired = List.of("ai.house.models", "ai.house.ocs.models", "AI_HOUSE_MODELS").stream()
+                .filter(name -> !env.getProperty(name, "").isBlank()).toList();
+        if (!retired.isEmpty()) {
+            logger.warn("Ignoring {}: house models are discovered from the server's /models list.", retired);
+        }
 
         String preset = env.getRequiredProperty("ai.house.preset");
         String url = env.getRequiredProperty("ai.house.url");
-        String models = env.getRequiredProperty("ai.house.models");
         if (preset.isBlank()) {
             preset = url.isBlank() ? env.getRequiredProperty("ai.house.default-preset") : Preset.CUSTOM.name();
         }
@@ -131,21 +126,15 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
             logger.warn("Unknown house preset; skipping the house model.");
             selected = Preset.NONE;
         }
-        Server server = servers.get(selected);
-        if (selected != Preset.NONE) {
-            String baseUrl = url.isBlank() ? server.url() : trimSlash(url);
-            server = models.isBlank() ? new Server(baseUrl, server.primaryModel(), server.backupModel())
-                    : Server.from(baseUrl, models);
-            servers.put(selected, server);
+        if (selected != Preset.NONE && !url.isBlank()) {
+            presetUrls.put(selected, trimSlash(url));
         }
         defaults.put("enabled", env.getRequiredProperty("assignments.night-grading.enabled"));
         defaults.put("window_start", env.getRequiredProperty("assignments.night-grading.start"));
         defaults.put("window_end", env.getRequiredProperty("assignments.night-grading.end"));
         defaults.put("zone", env.getRequiredProperty("assignments.night-grading.zone"));
         defaults.put("preset", selected.name());
-        defaults.put("base_url", server.url());
-        defaults.put("primary_model", server.primaryModel());
-        defaults.put("backup_model", server.backupModel());
+        defaults.put("base_url", presetUrls.get(selected));
         defaultTimeoutSeconds = timeoutSeconds(env.getRequiredProperty("ai.house.timeout-seconds"),
                 env.getRequiredProperty("ai.house.default-timeout-seconds", Integer.class));
         defaults.put("timeout_seconds", Integer.toString(defaultTimeoutSeconds));
@@ -199,7 +188,6 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
         return new HouseSettings(!"false".equalsIgnoreCase(String.valueOf(value.apply("enabled")).trim()),
                 value.apply("window_start"), value.apply("window_end"), value.apply("zone"),
                 preset == null ? Preset.NONE : preset, trimSlash(value.apply("base_url")),
-                blankToEmpty(value.apply("primary_model")), blankToEmpty(value.apply("backup_model")),
                 timeout, keySaved || !defaultApiKey.isEmpty(), sources, stored.updatedBy(), stored.updatedAt());
     }
 
@@ -283,9 +271,6 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
         if (!isHttpUrl(changes.baseUrl())) {
             return "The server URL must start with http:// or https://.";
         }
-        if (changes.primaryModel() == null || changes.primaryModel().isBlank()) {
-            return "Choose a primary model (use Test connection to list them).";
-        }
         return null;
     }
 
@@ -321,8 +306,6 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
         values.put("zone", changes.zone().trim());
         values.put("preset", preset.name());
         values.put("base_url", preset == Preset.NONE ? "" : trimSlash(changes.baseUrl()));
-        values.put("primary_model", preset == Preset.NONE ? "" : blankToEmpty(changes.primaryModel()));
-        values.put("backup_model", preset == Preset.NONE ? "" : blankToEmpty(changes.backupModel()));
         values.put("timeout_seconds", String.valueOf(changes.timeoutSeconds()));
         try {
             values.forEach((name, value) -> upsert(name, value, updatedBy));
@@ -336,9 +319,9 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
         } finally {
             cache = null;
         }
-        logger.info("Night grading settings saved by {}: enabled={} window={}-{} {} preset={} models={}",
+        logger.info("Night grading settings saved by {}: enabled={} window={}-{} {} preset={} timeoutSeconds={}",
                 updatedBy, changes.enabled(), changes.windowStart(), changes.windowEnd(), changes.zone(),
-                preset, values.get("primary_model") + "," + values.get("backup_model"));
+                preset, changes.timeoutSeconds());
     }
 
     /** Removes every saved value, so the server defaults apply again. */
@@ -393,12 +376,9 @@ public class AiHouseSettingsRepository implements ApplicationRunner {
 
     /** The preset list for the dropdown. */
     public List<Map<String, Object>> presets() {
-        return Arrays.stream(Preset.values()).map(preset -> {
-            Server server = servers.get(preset);
-            return Map.<String, Object>of("id", preset.name(), "label", preset.label(), "url", server.url(),
-                    "primaryModel", server.primaryModel(), "backupModel", server.backupModel(),
-                    "urlEditable", preset.urlEditable(), "requiresKey", preset.requiresKey());
-        }).toList();
+        return Arrays.stream(Preset.values()).map(preset -> Map.<String, Object>of("id", preset.name(),
+                "label", preset.label(), "url", presetUrls.get(preset), "urlEditable", preset.urlEditable(),
+                "requiresKey", preset.requiresKey())).toList();
     }
 
     private void requireAvailable() {

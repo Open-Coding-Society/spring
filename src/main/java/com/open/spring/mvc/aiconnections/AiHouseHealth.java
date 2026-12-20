@@ -7,19 +7,30 @@ import java.util.OptionalLong;
 
 /**
  * Whether the house model server is in service, like a phone that has lost signal. A failure that
- * shows the server is down takes it out of service: real work skips it, and a short background check
- * looks for it again on a widening schedule. A passed check brings it back but keeps the strikes, so
- * a server that answers the check yet keeps failing real work waits longer each time. Only a real
- * answer, or an admin, clears the strikes. Thread-safe; the clock is the only source of time.
+ * shows the server is down takes it out of service: the connection failed, the server listed no
+ * models, or every listed model failed in a way that shows it is down. One model failing alone only
+ * moves that model to the end of the order (see AiHouseModelRoster). Out of service, real work skips
+ * the server and a short background check looks for it again on a widening schedule. A passed check
+ * brings it back but keeps the strikes, so a server that answers the check yet keeps failing real
+ * work waits longer each time. Only a usable answer, or an admin, clears the strikes. Thread-safe;
+ * the clock is the only source of time.
  */
 public final class AiHouseHealth {
 
     /** Why the server is out of service. The reason is the router's skip reason. */
     public enum Trouble {
-        /** Found fast: the connection failed, or the gateway answered 502 or 503. */
+        /**
+         * Found fast: the connection failed, or the model list or every model got 502, 503, or the
+         * gateway's word that no copy of the model runs or can be reached.
+         */
         UNREACHABLE("server_unreachable"),
-        /** Found slowly: background work waited its full timeout, or the gateway answered 504. */
-        NOT_RESPONDING("server_not_responding");
+        /**
+         * Connected but silent: background work waited its full timeout on every model or on the
+         * model list, or the gateway stopped waiting (408 or 504).
+         */
+        NOT_RESPONDING("server_not_responding"),
+        /** The server offers no models to this key (it listed none, or refused every one it listed). */
+        NO_MODELS("no_models_listed");
 
         private final String reason;
 
@@ -34,8 +45,8 @@ public final class AiHouseHealth {
 
     /**
      * The wait before each check. The first wait is the trouble's own; each strike doubles it, up
-     * to the longest. Defaults: unreachable 10, 20, 40, 80, 160, then 240 minutes; not responding
-     * 60, 120, then 240 minutes.
+     * to the longest. Defaults: unreachable or no models 10, 20, 40, 80, 160, then 240 minutes; not
+     * responding 60, 120, then 240 minutes. The model roster uses the same waits for one model.
      */
     public record Schedule(Duration unreachable, Duration notResponding, Duration longest, Duration checkTimeout) {
         public static final Schedule DEFAULT = new Schedule(Duration.ofMinutes(10), Duration.ofMinutes(60),
@@ -53,7 +64,7 @@ public final class AiHouseHealth {
         }
 
         Duration waitAfter(Trouble trouble, int strikes) {
-            Duration first = trouble == Trouble.UNREACHABLE ? unreachable : notResponding;
+            Duration first = trouble == Trouble.NOT_RESPONDING ? notResponding : unreachable;
             Duration wait = first;
             for (int strike = 1; strike < strikes && wait.compareTo(longest) < 0; strike++) {
                 wait = wait.multipliedBy(2);
@@ -110,7 +121,7 @@ public final class AiHouseHealth {
         return nextCheckAt;
     }
 
-    /** The server answered real work, so it is in service and its strikes are cleared. */
+    /** The server gave real work a usable answer, so it is in service and its strikes are cleared. */
     public synchronized void answered() {
         strikes = 0;
         if (trouble != null) {

@@ -1,13 +1,8 @@
 package com.open.spring.mvc.aiconnections;
 
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.env.MockEnvironment;
@@ -28,6 +21,11 @@ import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 import com.open.spring.mvc.person.PersonService;
 import com.open.spring.system.ApplicationProperties;
+import static com.open.spring.mvc.aiconnections.FakeHouseServer.chat;
+import static com.open.spring.mvc.aiconnections.FakeHouseServer.fails;
+import static com.open.spring.mvc.aiconnections.FakeHouseServer.lists;
+import static com.open.spring.mvc.aiconnections.FakeHouseServer.ok;
+import static com.open.spring.mvc.aiconnections.FakeHouseServer.status;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -209,23 +207,23 @@ class AiGradingRouterTest {
         order.verify(client).generate(AiProvider.gemini, "system-gemini", large);
     }
 
-    /** Night grading: the self-hosted model path, its client, and its settings. */
+    /**
+     * The house model through the router: which requests get a waiting user's time limit, and which
+     * house failures move on to the school's keys. The client's own rules are in AiHouseModelClientTest
+     * and its settings in AiHouseSettingsRepositoryTest.
+     */
     @Nested
     class HouseModel {
         private SingleConnectionDataSource source;
         private AiHouseSettingsRepository settings;
-        private HttpClient http;
-        private HttpResponse<String> response;
+        private FakeHouseServer server;
         private AiHouseModelClient house;
 
-        @SuppressWarnings("unchecked")
-        @BeforeEach void setupHouse() throws Exception {
+        @BeforeEach void setupHouse() {
             source = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
             settings = settings(ApplicationProperties.environment());
-            http = mock(HttpClient.class); response = mock(HttpResponse.class);
-            when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
-            when(response.statusCode()).thenReturn(200);
-            house = new AiHouseModelClient(settings, new ObjectMapper(), http);
+            server = new FakeHouseServer();
+            house = houseClient(settings);
         }
         @AfterEach void closeHouse() { source.destroy(); }
 
@@ -235,53 +233,52 @@ class AiGradingRouterTest {
             repository.run(null);
             return repository;
         }
-        private AiHouseSettingsRepository.Changes changes(String preset, String url, String primary, String backup,
-                String key, boolean clearKey) {
-            return new AiHouseSettingsRepository.Changes(true, "22:00", "06:00", "America/Los_Angeles", preset,
-                url, primary, backup, 600, key, clearKey);
+        private AiHouseModelClient houseClient(AiHouseSettingsRepository repository) {
+            var made = new AiHouseModelClient(repository, new ObjectMapper(), server.http);
+            made.setClock(server.clock);
+            return made;
         }
         private void configure() {
-            settings.save(changes("CUSTOM", "http://gpu.test:11434/v1/", "qwen3:32b", "gemma4:27b", null, false), "toby");
+            settings.save(new AiHouseSettingsRepository.Changes(true, "22:00", "06:00", "America/Los_Angeles",
+                "CUSTOM", "http://gpu.test:11434/v1/", 600, null, false), "toby");
         }
-        private String chat(String content) {
-            return "{\"choices\":[{\"message\":{\"content\":" + com.fasterxml.jackson.databind.node.TextNode.valueOf(content)
-                + "},\"finish_reason\":\"stop\"}]}";
+        private AiGradingRouter routerWithHouse(String systemGroqKey) {
+            return new AiGradingRouter(connections, client, house, "system-gemini", systemGroqKey);
         }
 
-        @Test void interactiveTimeoutIsBoundedButTheBacklogKeepsTheConfiguredTimeout() throws Exception {
+        @Test void onlyASingleTaskSomeoneStartedGetsTheShortTimeLimit() {
             configure();
-            when(response.body()).thenReturn(chat("answer"));
+            server.on("list", ok(lists("qwen"))).on("chat:qwen", ok(chat("answer")));
             when(connections.credential(anyLong(), any())).thenReturn(Optional.empty());
-            var both = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
-            assertEquals("answer", both.generate(GRADE, requester));
-            assertEquals("answer", both.generate(GRADE, null));
-            var requests = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http, times(2)).send(requests.capture(), any());
-            assertTrue(requests.getAllValues().getFirst().timeout().orElseThrow().toMillis() <= 15_000);
-            assertEquals(600, requests.getAllValues().getLast().timeout().orElseThrow().toSeconds());
+            var withHouse = routerWithHouse("system-groq");
+            assertEquals("answer", withHouse.generate(GRADE, requester));
+            assertEquals("answer", withHouse.generate(GRADE, null));
+            assertEquals("answer", withHouse.generate(GRADE, requester, AiGradingRouter.Order.SCHOOL_FIRST, text -> text));
+            // A batch or scan an admin started waits like night grading, with the configured timeout.
+            assertEquals(List.of(Duration.ofSeconds(15), Duration.ofSeconds(600), Duration.ofSeconds(600)),
+                server.requests("chat:qwen").stream().map(request -> request.timeout().orElseThrow()).toList());
             verify(client, never()).generate(any(), any(), any());
         }
-        @Test void onlyAKeyIsNeededForTheConfiguredOcsModelsAndQueuePreset() throws Exception {
+        @Test void ocsNeedsOnlyAKeyAndAsksTheModelItListsFirst() {
             var env = ApplicationProperties.environment().withProperty("AI_HOUSE_API_KEY", "test-key");
             var repository = settings(env);
             var current = repository.current();
             assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, current.preset());
             assertEquals(env.getRequiredProperty("ai.house.ocs.url"), current.baseUrl());
-            assertEquals(List.of(env.getRequiredProperty("ai.house.ocs.models").split(",")), current.models());
             var preset = repository.presets().stream().filter(p -> current.preset().name().equals(p.get("id")))
                     .findFirst().orElseThrow();
             assertEquals(current.baseUrl(), preset.get("url"));
-            assertEquals(current.primaryModel(), preset.get("primaryModel"));
-            assertEquals(current.backupModel(), preset.get("backupModel"));
 
-            var ocs = new AiHouseModelClient(repository, new ObjectMapper(), http);
-            when(response.body()).thenReturn(chat("answer"));
-            var system = new AiGradingRouter(connections, client, ocs, "system-gemini", "");
+            server.on("list", ok(lists("inkling2-mini:26b", "qwen4:35b-a3b")))
+                .on("chat:inkling2-mini:26b", ok(chat("answer")));
+            var system = new AiGradingRouter(connections, client, houseClient(repository), "system-gemini", "");
             assertEquals("answer", system.generate(GRADE, null));
-            var request = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http).send(request.capture(), any());
-            assertEquals(current.baseUrl() + "/chat/completions", request.getValue().uri().toString());
-            assertEquals("Bearer test-key", request.getValue().headers().firstValue("Authorization").orElseThrow());
+            assertEquals(List.of("list", "chat:inkling2-mini:26b"), server.routes());
+            assertEquals(current.baseUrl() + "/models", server.last("list").uri().toString());
+            assertEquals(current.baseUrl() + "/chat/completions", server.last("chat:inkling2-mini:26b").uri().toString());
+            for (HttpRequest request : server.requests()) {
+                assertEquals("Bearer test-key", request.headers().firstValue("Authorization").orElseThrow());
+            }
             verifyNoInteractions(client, connections);
         }
         @Test void routerWithoutHouseClientUsesSystemGemini() {
@@ -289,309 +286,80 @@ class AiGradingRouterTest {
             when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
             assertEquals("cloud", system.generate(GRADE, null));
         }
-        @Test void missingOcsKeySkipsTheHouseWithoutSendingWork() throws Exception {
+        @Test void missingOcsKeySkipsTheHouseWithoutSendingWork() {
             assertTrue(house.keyMissing());
             assertFalse(house.isConfigured());
-            var system = new AiGradingRouter(connections, client, house, "system-gemini", "");
             when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
-            assertEquals("cloud", system.generate(GRADE, null));
+            assertEquals("cloud", routerWithHouse("").generate(GRADE, null));
             assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
-            verify(http, never()).send(any(), any());
-        }
-        @Test void envDefaultsConfigureACustomServer() {
-            var fromEnv = settings(ApplicationProperties.environment().withProperty("AI_HOUSE_URL", "http://gpu.test/v1")
-                    .withProperty("AI_HOUSE_MODELS", "qwen3:32b,gemma4:27b").withProperty("AI_HOUSE_API_KEY", "env-key"));
-            var current = fromEnv.current();
-            assertEquals(AiHouseSettingsRepository.Preset.CUSTOM, current.preset());
-            assertEquals(java.util.List.of("qwen3:32b", "gemma4:27b"), current.models());
-            assertTrue(current.apiKeySet());
-            assertEquals("env-key", fromEnv.apiKey());
-        }
-        @Test void deploymentCanReplaceBothOcsModelsWithOneAndOverrideTheSchedule() {
-            var env = ApplicationProperties.environment().withProperty("AI_HOUSE_PRESET", "ocs_intelligence")
-                    .withProperty("AI_HOUSE_URL", "https://gpu.test/v1/").withProperty("AI_HOUSE_MODELS", "only")
-                    .withProperty("NIGHT_GRADING_ENABLED", "false").withProperty("AI_HOUSE_TIMEOUT_SECONDS", "75");
-            var current = settings(env).current();
-            assertEquals(AiHouseSettingsRepository.Preset.OCS_INTELLIGENCE, current.preset());
-            assertEquals("https://gpu.test/v1", current.baseUrl());
-            assertEquals(List.of("only"), current.models());
-            assertFalse(current.enabled());
-            assertEquals(75, current.timeoutSeconds());
-        }
-        @Test void safetyRefusalDoesNotTryTheBackupHouseModel() throws Exception {
-            configure();
-            when(response.body()).thenReturn("{\"choices\":[{\"finish_reason\":\"content_filter\"}]}");
-            assertFalse(assertThrows(AiProviderFailure.class, () -> house.generate("prompt")).isOperational());
-            verify(http, times(1)).send(any(), any());
+            assertEquals(List.of(), server.routes());
         }
         @ParameterizedTest @ValueSource(ints = {400, 403, 422})
-        void housePolicyErrorNeverFallsThroughToBackupOrCloud(int status) throws Exception {
+        void aPolicyRefusalStopsBeforeAnotherHouseModelOrTheCloud(int httpStatus) {
             configure();
-            when(response.statusCode()).thenReturn(status);
-            when(response.body()).thenReturn("{\"error\":{\"code\":\"content_policy_violation\"}}");
-            var overnight = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
+            server.on("list", ok(lists("qwen", "bonsai")))
+                .on("chat:qwen", status(httpStatus, "{\"error\":{\"code\":\"content_policy_violation\"}}"));
+            var overnight = routerWithHouse("system-groq");
             assertFalse(assertThrows(AiProviderFailure.class, () -> overnight.generate(GRADE, null)).isOperational());
-            verify(http, times(1)).send(any(), any());
+            assertEquals(List.of("list", "chat:qwen"), server.routes());
             verifyNoInteractions(client, connections);
         }
-        @Test void sendsOneUserMessageWithJsonModeAndStripsThinking() throws Exception {
+        @Test void aContextOverflowOnEveryModelMovesToTheSchoolAndLeavesTheServerInService() {
             configure();
-            when(response.body()).thenReturn(chat("<think>maybe {\"score\": 0}</think>\n{\"score\": 0.9}"));
-            var reply = house.generate("grade this");
-            assertEquals("qwen3:32b", reply.model());
-            assertEquals("{\"score\": 0.9}", reply.text());
-            var captor = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http).send(captor.capture(), any());
-            assertEquals("http://gpu.test:11434/v1/chat/completions", captor.getValue().uri().toString());
-            assertEquals(600, captor.getValue().timeout().orElseThrow().toSeconds());
-            assertTrue(captor.getValue().headers().firstValue("Authorization").isEmpty());
+            String overflow = "{\"error\":{\"code\":\"context_length_exceeded\"}}";
+            server.on("list", ok(lists("small", "large")))
+                .on("chat:small", status(400, overflow)).on("chat:large", status(400, overflow));
+            when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("answer");
+            assertEquals("answer", routerWithHouse("system-groq").generate(GRADE, null));
+            // A larger model may hold the input, so each is tried once; none is resent without JSON mode.
+            assertEquals(List.of("list", "chat:small", "chat:large"), server.routes());
+            assertTrue(house.isAvailable());
+            verifyNoInteractions(connections);
         }
-        @Test void plainTextRequestsDoNotAskForJson() throws Exception {
+        @Test void anUnusableAnswerTriesTheNextHouseModelBeforeTheSchoolKeys() {
             configure();
-            when(response.body()).thenReturn(chat("Score 0.9 - Strong"));
-            house.generate(AiPrompt.rubric("write a rubric"), false, AiHouseModelClient.Reply::text);
-            var captor = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http).send(captor.capture(), any());
-            var published = new java.util.concurrent.atomic.AtomicReference<String>();
-            captor.getValue().bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<>() {
-                public void onSubscribe(java.util.concurrent.Flow.Subscription s) { s.request(Long.MAX_VALUE); }
-                public void onNext(java.nio.ByteBuffer b) {
-                    published.set(java.nio.charset.StandardCharsets.UTF_8.decode(b).toString());
-                }
-                public void onError(Throwable t) { }
-                public void onComplete() { }
-            });
-            assertFalse(published.get().contains("response_format"));
-        }
-        @Test void unsupportedJsonModeIsRetriedWithoutIt() throws Exception {
-            configure();
-            when(response.statusCode()).thenReturn(400, 200);
-            when(response.body()).thenReturn("{\"error\":{\"message\":\"response_format not supported\"}}", chat("{\"score\":1}"));
-            assertEquals("{\"score\":1}", house.generate("prompt").text());
-            verify(http, times(2)).send(any(), any());
-        }
-        @Test void backupModelAnswersWhenThePrimaryFails() throws Exception {
-            configure();
-            when(response.statusCode()).thenReturn(500, 200);
-            when(response.body()).thenReturn(chat("{\"score\":1}"));
-            assertEquals("gemma4:27b", house.generate("prompt").model());
-        }
-        @Test void invalidPrimaryAnswerTriesTheConfiguredHouseBackupBeforeSchoolKeys() throws Exception {
-            configure();
-            when(response.body()).thenReturn(chat("{\"unrelated\":true}"), chat("{\"hint\":\"Look at line 3\"}"));
-            var both = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
+            server.on("list", ok(lists("qwen", "bonsai")))
+                .on("chat:qwen", ok(chat("{\"unrelated\":true}")))
+                .on("chat:bonsai", ok(chat("{\"hint\":\"Look at line 3\"}")));
             var mapper = new ObjectMapper();
-            String hint = both.generate(AiPrompt.json("hint"), null, text -> {
+            String hint = routerWithHouse("system-groq").generate(AiPrompt.json("hint"), null, text -> {
                 String result = AiAnswer.jsonObject(mapper, text).path("hint").asText();
                 if (result.isBlank()) throw new AiProviderFailure.InvalidAnswer("Missing hint");
                 return result;
             });
             assertEquals("Look at line 3", hint);
-            verify(http, times(2)).send(any(), any());
+            assertEquals(List.of("list", "chat:qwen", "chat:bonsai"), server.routes());
             verifyNoInteractions(connections, client);
         }
         @ParameterizedTest @ValueSource(strings = {"  ", "<think>analysis only</think>", "<think>unfinished"})
-        void aHouseReplyWithoutAnAnswerFallsThroughEvenForPlainText(String reply) throws Exception {
+        void aReplyWithoutAnAnswerTriesTheNextHouseModelEvenForPlainText(String reply) {
             configure();
-            when(response.body()).thenReturn(chat(reply), chat("Final answer"));
-            var system = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
-            assertEquals("Final answer", system.generate(AiPrompt.text("help"), null));
-            verify(http, times(2)).send(any(), any());
+            server.on("list", ok(lists("qwen", "bonsai")))
+                .on("chat:qwen", ok(chat(reply))).on("chat:bonsai", ok(chat("Final answer")));
+            assertEquals("Final answer", routerWithHouse("system-groq").generate(AiPrompt.text("help"), null));
+            assertEquals(List.of("list", "chat:qwen", "chat:bonsai"), server.routes());
             verifyNoInteractions(connections, client);
         }
-        @Test void billingFailureOnTheHousePrimaryTriesItsBackup() throws Exception {
+        @Test void backgroundWorkThatTimesOutChecksTheOtherModelsAndThenSkipsTheServer() {
             configure();
-            when(response.statusCode()).thenReturn(402, 200);
-            when(response.body()).thenReturn(chat("answer"));
-            assertEquals("gemma4:27b", house.generate("prompt").model());
-            verify(http, times(2)).send(any(), any());
-        }
-        @Test void houseContextOverflowAdvancesToTheSchoolInsteadOfResendingTheSameInput() throws Exception {
-            settings.save(changes("OCS_INTELLIGENCE", "https://gpu.test/v1", "small", "", "test-key", false), "admin");
-            when(response.statusCode()).thenReturn(400);
-            when(response.body()).thenReturn("{\"error\":{\"code\":\"context_length_exceeded\"}}");
-            when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("answer");
-            var system = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
-
-            assertEquals("answer", system.generate(GRADE, null));
-            verify(http, times(1)).send(any(), any());
-            verifyNoInteractions(connections);
-        }
-        @Test void invalidHouseServerSettingStillAllowsAnOvernightRubricFromTheSchool() {
-            var invalid = new AiHouseModelClient(settings(ApplicationProperties.environment()
-                    .withProperty("AI_HOUSE_URL", "bad URL").withProperty("AI_HOUSE_MODELS", "qwen")), new ObjectMapper(), http);
-            var overnight = new AiGradingRouter(connections, client, invalid, "system-gemini", "");
-            when(client.generate(AiProvider.gemini, "system-gemini", AiPrompt.rubric("prompt"))).thenReturn("rubric");
-
-            assertEquals("rubric", overnight.generate(AiPrompt.rubric("prompt"), null));
-            verifyNoInteractions(http, connections);
-        }
-        @Test void aSingleTaskTimeoutTriesTheBackupAndLeavesTheServerInService() throws Exception {
-            configure();
-            when(http.send(any(HttpRequest.class), any())).thenThrow(new HttpTimeoutException("slow"));
-            assertTrue(assertThrows(AiProviderFailure.class,
-                    () -> house.generate(GRADE, true, AiHouseModelClient.Reply::text)).isOperational());
-            verify(http, times(2)).send(any(), any());
-            assertTrue(house.isAvailable()); // Big work can outlast 15 seconds on a healthy server.
-        }
-        @Test void backgroundWorkThatTimesOutTakesTheServerOutOfServiceWithoutWaitingOnTheBackup() throws Exception {
-            configure();
-            when(http.send(any(HttpRequest.class), any())).thenThrow(new HttpTimeoutException("slow"));
+            server.on("list", ok(lists("qwen", "bonsai")))
+                .on("chat:qwen", fails(new HttpTimeoutException("slow")))
+                .on("probe:bonsai", fails(new HttpTimeoutException("slow")));
             when(client.generate(AiProvider.gemini, "system-gemini", GRADE)).thenReturn("cloud");
-            var overnight = new AiGradingRouter(connections, client, house, "system-gemini", "system-groq");
-
+            var overnight = routerWithHouse("system-groq");
             assertEquals("cloud", overnight.generate(GRADE, null));
             assertEquals(AiHouseHealth.Trouble.NOT_RESPONDING, house.trouble());
             assertEquals("cloud", overnight.generate(GRADE, null));
-            verify(http, times(1)).send(any(), any()); // One long wait, not one per submission.
+            // One full timeout and one short check, then nothing until the server's check is due.
+            assertEquals(List.of("list", "chat:qwen", "probe:bonsai"), server.routes());
         }
-        @ParameterizedTest @CsvSource({"502, UNREACHABLE", "503, UNREACHABLE", "504, NOT_RESPONDING"})
-        void gatewayErrorsTakeTheServerOutOfService(int status, AiHouseHealth.Trouble trouble) throws Exception {
-            configure();
-            when(response.statusCode()).thenReturn(status);
-            when(response.body()).thenReturn("<html>Bad Gateway</html>");
-            assertEquals(status, assertThrows(AiProviderFailure.class, () -> house.generate("prompt")).getHttpStatus());
-            assertEquals(trouble, house.trouble());
-            verify(http, times(1)).send(any(), any());
-        }
-        @Test void anOutOfServiceServerReturnsOnlyWhenADueCheckAnswers() throws Exception {
-            configure();
-            when(http.send(any(HttpRequest.class), any())).thenThrow(new java.net.ConnectException("refused"));
-            Instant start = Instant.parse("2026-03-02T15:00:00Z");
-            house.setClock(Clock.fixed(start, ZoneOffset.UTC));
-            assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
-            assertEquals(start.plus(Duration.ofMinutes(10)), house.downUntil());
-            house.checkIfDue();
-            verify(http, times(1)).send(any(), any()); // Not due yet.
-
-            Instant firstCheck = start.plus(Duration.ofMinutes(10));
-            house.setClock(Clock.fixed(firstCheck, ZoneOffset.UTC));
-            house.checkIfDue();
-            verify(http, times(2)).send(any(), any());
-            assertFalse(house.isAvailable());
-            assertEquals(firstCheck.plus(Duration.ofMinutes(20)), house.downUntil());
-
-            doReturn(response).when(http).send(any(HttpRequest.class), any());
-            when(response.body()).thenReturn(chat("OK"));
-            house.setClock(Clock.fixed(house.downUntil(), ZoneOffset.UTC));
-            house.checkIfDue();
-            assertTrue(house.isAvailable());
-            assertEquals(2, house.health().strikes());
-            var check = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http, times(3)).send(check.capture(), any());
-            assertEquals(60, check.getValue().timeout().orElseThrow().toSeconds());
-            assertTrue(published(check.getValue()).contains("\"max_tokens\":1"));
-
-            house.generate("prompt");
-            assertEquals(0, house.health().strikes()); // Real work answered.
-        }
-        @Test void anAdminResetReturnsTheServerAtOnce() throws Exception {
-            configure();
-            when(http.send(any(HttpRequest.class), any())).thenThrow(new java.net.ConnectException("refused"));
-            assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
-            assertFalse(house.isAvailable());
-            assertThrows(AiProviderFailure.class, () -> house.generate("prompt"));
-            verify(http, times(1)).send(any(), any());
-            house.resetBreaker();
-            assertTrue(house.isAvailable());
-            assertEquals(0, house.health().strikes());
-        }
-        private String published(HttpRequest request) {
-            var body = new java.util.concurrent.atomic.AtomicReference<String>();
-            request.bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<>() {
-                public void onSubscribe(java.util.concurrent.Flow.Subscription s) { s.request(Long.MAX_VALUE); }
-                public void onNext(java.nio.ByteBuffer b) {
-                    body.set(java.nio.charset.StandardCharsets.UTF_8.decode(b).toString());
-                }
-                public void onError(Throwable t) { }
-                public void onComplete() { }
-            });
-            return body.get();
-        }
-        @Test void listModelsReadsOpenAiAndOllamaShapes() throws Exception {
-            when(response.body()).thenReturn("{\"data\":[{\"id\":\"qwen3:32b\"},{\"id\":\"gemma4:27b\"}]}",
-                "{\"models\":[{\"name\":\"llama\"}]}");
-            assertEquals(java.util.List.of("qwen3:32b", "gemma4:27b"), house.listModels("http://gpu.test/v1/", "k").models());
-            assertEquals(java.util.List.of("llama"), house.listModels("http://gpu.test/v1", null).models());
-            var captor = ArgumentCaptor.forClass(HttpRequest.class);
-            verify(http, times(2)).send(captor.capture(), any());
-            assertEquals("http://gpu.test/v1/models", captor.getAllValues().get(0).uri().toString());
-            assertEquals("Bearer k", captor.getAllValues().get(0).headers().firstValue("Authorization").orElseThrow());
-            assertThrows(AiProviderFailure.class, () -> house.listModels("file:///etc/passwd", null));
-        }
-        @Test void savedSettingsWinOverDefaultsAndResetRestoresThem() {
-            var defaults = settings.current();
-            configure();
-            var current = settings.current();
-            assertEquals("http://gpu.test:11434/v1", current.baseUrl());
-            assertEquals("saved", current.sources().get("base_url"));
-            assertEquals("toby", current.updatedBy());
-            settings.reset("toby");
-            assertEquals(defaults, settings.current());
-        }
-        @Test void presetUrlIsADefaultTheAdminCanChange() {
-            // In Docker, localhost is the container, so the preset's URL must not be forced.
-            settings.save(changes("OLLAMA", "http://gpu.test:11434/v1/", "qwen3:32b", "", null, false), "toby");
-            assertEquals("http://gpu.test:11434/v1", settings.current().baseUrl());
-            settings.save(changes("NONE", "http://ignored.test/v1", "qwen3:32b", "", null, false), "toby");
-            assertEquals("", settings.current().baseUrl());
-        }
-        @Test void apiKeyIsStoredEncryptedAndNeverInTheSettings() throws Exception {
-            settings.save(changes("CUSTOM", "http://gpu.test/v1", "qwen", "", "secret-key", false), "toby");
-            String stored = new JdbcTemplate(source).queryForObject(
-                "SELECT setting_value FROM ai_house_settings WHERE name = 'api_key'", String.class);
-            assertFalse(stored.contains("secret-key"));
-            assertEquals("secret-key", settings.apiKey());
-            assertTrue(settings.current().apiKeySet());
-            assertFalse(new ObjectMapper().writeValueAsString(settings.current()).contains("secret-key"));
-            settings.save(changes("CUSTOM", "http://gpu.test/v1", "qwen", "", "", false), "toby");
-            assertEquals("secret-key", settings.apiKey()); // Blank keeps it.
-            settings.save(changes("CUSTOM", "http://gpu.test/v1", "qwen", "", null, true), "toby");
-            assertEquals("", settings.apiKey());
-        }
-        @Test void keyIsRefusedWithoutAnEncryptionKey() {
-            var noCipher = new AiHouseSettingsRepository(new JdbcTemplate(source), source, new AiKeyCipher(""),
-                ApplicationProperties.environment());
-            noCipher.run(null);
-            var e = assertThrows(AiConnectionException.class,
-                () -> noCipher.save(changes("CUSTOM", "http://gpu.test/v1", "qwen", "", "secret", false), "toby"));
-            assertEquals(409, e.getStatus());
-        }
-        @Test void validationRejectsBadInput() {
-            assertNotNull(AiHouseSettingsRepository.validate(changes("CUSTOM", "ftp://x", "qwen", "", null, false)));
-            assertNotNull(AiHouseSettingsRepository.validate(changes("CUSTOM", "http://x/v1", "", "", null, false)));
-            assertNotNull(AiHouseSettingsRepository.validate(changes("BOGUS", "", "", "", null, false)));
-            assertNotNull(AiHouseSettingsRepository.validate(new AiHouseSettingsRepository.Changes(
-                true, "25:00", "06:00", "UTC", "NONE", "", "", "", 900, null, false)));
-            assertNotNull(AiHouseSettingsRepository.validate(new AiHouseSettingsRepository.Changes(
-                true, "22:00", "06:00", "Mars/Base", "NONE", "", "", "", 900, null, false)));
-            assertNotNull(AiHouseSettingsRepository.validate(new AiHouseSettingsRepository.Changes(
-                true, "22:00", "06:00", "UTC", "NONE", "", "", "", 5, null, false)));
-            assertNull(AiHouseSettingsRepository.validate(changes("NONE", "", "", "", null, false)));
-            assertThrows(AiConnectionException.class,
-                () -> settings.save(changes("CUSTOM", "ftp://x", "qwen", "", null, false), "toby"));
-        }
-        @Test void windowCrossesMidnightAndCanBeDisabled() {
-            var current = settings.current(); // 22:00-06:00 Los Angeles
-            assertTrue(AiHouseSettingsRepository.isInWindow(current, at("2026-11-18T23:30:00-08:00")));
-            assertTrue(AiHouseSettingsRepository.isInWindow(current, at("2026-11-19T05:59:00-08:00")));
-            assertFalse(AiHouseSettingsRepository.isInWindow(current, at("2026-11-19T06:00:00-08:00")));
-            assertFalse(AiHouseSettingsRepository.isInWindow(current, at("2026-11-18T12:00:00-08:00")));
-            assertTrue(AiHouseSettingsRepository.isInWindow(current, at("2026-11-18T22:00:00-08:00")));
-            settings.setClock(Clock.fixed(at("2026-11-18T23:30:00-08:00"), java.time.ZoneOffset.UTC));
-            assertTrue(settings.isNightWindowOpen());
-            settings.save(new AiHouseSettingsRepository.Changes(false, "22:00", "06:00", "America/Los_Angeles",
-                "NONE", "", "", "", 900, null, false), "toby");
-            assertFalse(settings.isNightWindowOpen());
-        }
-        @Test void sameDayWindowWorksToo() {
-            settings.save(new AiHouseSettingsRepository.Changes(true, "01:00", "05:00", "UTC",
-                "NONE", "", "", "", 900, null, false), "toby");
-            assertTrue(AiHouseSettingsRepository.isInWindow(settings.current(), at("2026-11-18T03:00:00Z")));
-            assertFalse(AiHouseSettingsRepository.isInWindow(settings.current(), at("2026-11-18T06:00:00Z")));
-        }
-        private java.time.Instant at(String time) {
-            return java.time.OffsetDateTime.parse(time).toInstant();
+        @Test void anInvalidServerUrlStillLetsTheSchoolWriteAnOvernightRubric() {
+            var invalid = houseClient(settings(ApplicationProperties.environment().withProperty("AI_HOUSE_URL", "bad URL")));
+            var overnight = new AiGradingRouter(connections, client, invalid, "system-gemini", "");
+            when(client.generate(AiProvider.gemini, "system-gemini", AiPrompt.rubric("prompt"))).thenReturn("rubric");
+            assertEquals("rubric", overnight.generate(AiPrompt.rubric("prompt"), null));
+            assertEquals(List.of(), server.routes());
+            verifyNoInteractions(connections);
         }
     }
 }

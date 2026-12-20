@@ -31,6 +31,7 @@ class AiHouseHealthTest {
     @Test void waitsDoubleWithEachStrikeUpToFourHours() {
         assertEquals(List.of(10L, 20L, 40L, 80L, 160L, 240L, 240L), minutes(Trouble.UNREACHABLE, 7));
         assertEquals(List.of(60L, 120L, 240L, 240L), minutes(Trouble.NOT_RESPONDING, 4));
+        assertEquals(List.of(10L, 20L, 40L), minutes(Trouble.NO_MODELS, 3));
     }
 
     @Test void aFailureTakesTheServerOutUntilItsCheckIsDue() {

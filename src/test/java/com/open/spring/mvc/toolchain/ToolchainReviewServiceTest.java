@@ -139,7 +139,7 @@ class ToolchainReviewServiceTest {
                 exchange.getResponseBody().write(body);
             }
         });
-        house = AiTestProvider.house("http://127.0.0.1:" + server.getAddress().getPort());
+        house = AiTestProvider.house(server, "");
         geminiResponse = """
                 {"candidates":[{"content":{"parts":[{"thought":true,"text":"thinking..."},{"text":"{\\"status\\":\\"COMPLETE\\",\\"summary\\":\\"All checks pass.\\",\\"missingItems\\":[],\\"warnings\\":[]}"}]}}]}
                 """;

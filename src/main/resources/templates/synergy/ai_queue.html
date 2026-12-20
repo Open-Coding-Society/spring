@@ -50,9 +50,31 @@
 
     <div id="panelNight" hidden th:if="${isStaff}">
         <div class="g-sub">Scheduled runs, Run night pass now and automatic rubrics use only school providers:
-            OCS Intelligence (or the configured house model) → system Gemini → system Groq.
+            the house server (OCS Intelligence unless changed below), trying each model it lists for the key in its order,
+            then system Gemini, then system Groq.
             Missing providers are skipped. Fallback may use school quota or incur charges.</div>
         <div class="g-stats mt-2" id="nightStats"></div>
+        <div class="g-panel">
+            <b>House models</b>
+            <div class="g-sub" id="houseModelsNote">Loading…</div>
+            <div class="g-table-wrap mt-2">
+                <table class="g-table">
+                    <thead>
+                        <tr>
+                            <th>Order</th>
+                            <th>Model</th>
+                            <th>Answers</th>
+                            <th>Average</th>
+                            <th>Failures</th>
+                            <th>Busy</th>
+                            <th>Last result</th>
+                            <th>At the end until</th>
+                        </tr>
+                    </thead>
+                    <tbody id="houseModelRows"></tbody>
+                </table>
+            </div>
+        </div>
         <div class="g-panel">
             <b>Last run</b>
             <div class="g-sub" id="nightLastRun">Loading…</div>
@@ -85,14 +107,11 @@
                     <button type="button" class="g-btn" id="ngTest">Test connection</button>
                     <span class="g-sub" id="ngTestMsg"></span>
                 </div>
-                <div class="g-two-col">
-                    <label>Primary model<br><select id="ngPrimary" class="g-input"></select></label>
-                    <label>Backup model (optional)<br><select id="ngBackup" class="g-input"></select></label>
-                </div>
-                <label class="d-block mt-2">Background timeout per request (seconds)<br>
+                <label class="d-block mt-2">Background timeout per model (seconds)<br>
                     <input type="number" id="ngTimeout" class="g-input" min="30" max="3600" step="1"></label>
-                <div class="g-sub">Select a primary model to use this server, even outside the night window.
-                    Interactive requests share their task timeout across the primary and backup models.</div>
+                <div class="g-sub">Spring asks the models the server lists for this key, in the server's order,
+                    so choose models by limiting the key on the server. A chosen server grades with the school
+                    keys at any time, not only in the night window. A waiting user's time limit is shared by every model.</div>
 
                 <div class="g-toolbar mt-3">
                     <button type="submit" class="g-btn primary" id="ngSave">Save</button>
@@ -254,19 +273,45 @@
     }));
 
     const when = iso => iso ? new Date(iso).toLocaleString() : '—';
+    const TROUBLE = { server_unreachable: 'Unreachable', server_not_responding: 'Not responding',
+        no_models_listed: 'No models listed' };
+    const OUTCOME = { answered: 'Answered', unavailable: 'Unavailable', timed_out: 'Timed out',
+        invalid_answer: 'Unusable answer', server_error: 'Server error', too_slow: 'Too slow for a waiting user',
+        busy: 'Busy', failed: 'Failed' };
+
+    // The server's model list in the order Spring tries it, with what Spring learned about each model.
+    function renderModels(roster) {
+        const models = (roster && roster.models) || [];
+        $('houseModelsNote').textContent = roster && roster.listedAt
+            ? `Listed by the server at ${when(roster.listedAt)} and tried in this order. A model that fails`
+                + ' moves to the end for a while and is still tried last. Counts reset when Spring restarts.'
+            : 'Not listed yet: Spring reads the list on its first house request.';
+        $('houseModelRows').innerHTML = models.length ? models.map((m, i) => `<tr>
+                <td>${i + 1}</td>
+                <td>${esc(m.model)}</td>
+                <td>${Number(m.answers)}</td>
+                <td>${m.averageMs == null ? '—' : (Number(m.averageMs) / 1000).toFixed(1) + ' s'}</td>
+                <td>${Number(m.failures)}</td>
+                <td>${Number(m.busy)}</td>
+                <td>${esc(OUTCOME[m.lastOutcome] || m.lastOutcome || '—')}</td>
+                <td>${esc(when(m.movedToEndUntil))}</td>
+            </tr>`).join('')
+            : '<tr><td colspan="8">No models listed.</td></tr>';
+    }
 
     async function loadStatus() {
         try {
             const s = await api('/api/night-grading/status');
             const health = s.houseHealth || {};
             const nextCheck = s.houseDownUntil ? ', next check ' + esc(new Date(s.houseDownUntil).toLocaleTimeString()) : '';
-            const house = !s.houseConfigured ? (s.models.length ? 'API key missing' : 'None configured')
-                : s.houseAvailable ? esc(s.models.join(' → ')) + (health.strikes ? ` (recovering after ${health.strikes} failure${health.strikes === 1 ? '' : 's'})` : '')
-                : (health.trouble === 'server_not_responding' ? 'Not responding' : 'Unreachable') + nextCheck;
+            const house = !s.houseConfigured ? (s.houseKeyMissing ? 'API key missing' : 'None configured')
+                : s.houseAvailable ? 'In service' + (health.strikes ? ` (recovering after ${health.strikes} failure${health.strikes === 1 ? '' : 's'})` : '')
+                : (TROUBLE[health.trouble] || 'Out of service') + nextCheck;
+            renderModels(s.houseModels);
             $('nightStats').innerHTML = `
                 <div class="g-stat"><b>${s.enabled ? (s.windowOpen ? 'Open now' : 'Closed') : 'Off'}</b>
                     <span>${esc(s.windowStart)}–${esc(s.windowEnd)} ${esc(s.zone)}</span></div>
-                <div class="g-stat"><b>${house}</b><span>house model</span></div>
+                <div class="g-stat"><b>${house}</b><span>house model server</span></div>
                 <div class="g-stat"><b>${s.waiting.queued + s.waiting.ungraded}</b><span>submissions waiting</span></div>
                 <div class="g-stat"><b>${s.waiting.rubrics}</b><span>rubrics missing</span></div>
                 <div class="g-stat"><b>${s.running ? 'Running' : 'Idle'}</b><span>night run</span></div>`;
@@ -277,6 +322,7 @@
                     + `: ${r.graded} graded, ${r.failed} failed, ${r.notGradeable} not gradeable, ${r.rubrics} rubrics.`;
         } catch (e) {
             $('nightLastRun').textContent = 'Could not load night grading status: ' + e.message;
+            $('houseModelsNote').textContent = 'Could not load the model list.';
         }
     }
 
@@ -289,11 +335,11 @@
 
     function presetById(id) { return presets.find(p => p.id === id) || { urlEditable: true }; }
 
-    // Fills the model dropdowns from the server's model list, keeping the current choices.
-    let modelRequest = 0;
-    async function loadModels() {
+    // Lists the models the server offers this key. Nothing is saved; real work reads the saved server's list.
+    let connectionRequest = 0;
+    async function testConnection() {
         const url = $('ngUrl').value.trim();
-        const request = ++modelRequest;
+        const request = ++connectionRequest;
         if (!canEdit || $('ngPreset').value === 'NONE' || !url) {
             $('ngTestMsg').textContent = '';
             return;
@@ -302,19 +348,16 @@
             $('ngTestMsg').textContent = 'Set AI_HOUSE_API_KEY on the server or enter a key to test this connection.';
             return;
         }
-        $('ngTestMsg').textContent = 'Loading models…';
+        $('ngTestMsg').textContent = 'Connecting…';
         try {
             const r = await api('/api/night-grading/settings/test-connection',
                 json('POST', { url, apiKey: $('ngKey').value }));
-            if (request !== modelRequest) return; // A newer request (another server) replaced this one.
-            const primary = $('ngPrimary').value || r.models[0];
-            setOptions($('ngPrimary'), r.models, primary, '— choose —');
-            setOptions($('ngBackup'), r.models, $('ngBackup').value, 'None');
-            const missing = [primary, $('ngBackup').value].filter(m => m && !r.models.includes(m));
-            $('ngTestMsg').textContent = `Connected: ${r.models.length} model(s), ${r.elapsedMs} ms.`
-                + (missing.length ? ` Not on this server: ${missing.join(', ')}.` : '');
+            if (request !== connectionRequest) return; // A newer request (another server) replaced this one.
+            $('ngTestMsg').textContent = r.models.length
+                ? `Connected in ${r.elapsedMs} ms. This key may use: ${r.models.join(', ')}.`
+                : `Connected in ${r.elapsedMs} ms, but the server lists no models for this key.`;
         } catch (e) {
-            if (request !== modelRequest) return;
+            if (request !== connectionRequest) return;
             $('ngTestMsg').textContent = `Could not list models: ${e.message}`;
         }
     }
@@ -324,12 +367,7 @@
         const none = $('ngPreset').value === 'NONE';
         $('ngUrl').readOnly = !preset.urlEditable;
         if (fill && preset.url) $('ngUrl').value = preset.url;
-        if (fill) {
-            // Models from the previous server don't apply to this one.
-            setOptions($('ngPrimary'), [preset.primaryModel], preset.primaryModel, '— choose —');
-            setOptions($('ngBackup'), [preset.backupModel], preset.backupModel, 'None');
-        }
-        ['ngUrl', 'ngKey', 'ngClearKey', 'ngTest', 'ngPrimary', 'ngBackup', 'ngTestPrompt']
+        ['ngUrl', 'ngKey', 'ngClearKey', 'ngTest', 'ngTestPrompt']
             .forEach(id => { $(id).disabled = none || !canEdit; });
         if (canEdit) $('ngUrl').disabled = none;
     }
@@ -351,15 +389,13 @@
         $('ngKeyState').textContent = s.apiKeySet
             ? `A key is set (${s.sources.api_key === 'saved' ? 'saved here' : 'from .env'}).` : 'No key set.';
         if (!body.keyEncryptionAvailable) $('ngKeyState').textContent += ' Keys cannot be saved here until AI_KEY_ENCRYPTION_KEY is set.';
-        setOptions($('ngPrimary'), [], s.primaryModel, '— choose —');
-        setOptions($('ngBackup'), [], s.backupModel, 'None');
         $('ngTimeout').value = s.timeoutSeconds;
         $('nightFields').disabled = !canEdit;
         $('nightReadOnly').hidden = canEdit;
         $('ngChanged').textContent = s.updatedAt
             ? `Last changed by ${s.updatedBy || 'unknown'} at ${when(s.updatedAt)}.` : 'Using the server defaults.';
+        $('ngTestMsg').textContent = '';
         applyPreset(false);
-        loadModels();
     }
 
     async function loadNight() {
@@ -374,10 +410,10 @@
     const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body) });
 
-    $('ngPreset').addEventListener('change', () => { applyPreset(true); loadModels(); });
-    $('ngUrl').addEventListener('change', loadModels);
-    $('ngTest').addEventListener('click', loadModels);
-    // Choosing a model changes nothing until Save; say so, since a dropdown alone looks like it did nothing.
+    $('ngPreset').addEventListener('change', () => { applyPreset(true); testConnection(); });
+    $('ngUrl').addEventListener('change', testConnection);
+    $('ngTest').addEventListener('click', testConnection);
+    // A change applies only after Save; say so, since editing a field alone looks like it did nothing.
     $('nightFields').addEventListener('change', ev => {
         if (ev.target.id !== 'ngTest') $('ngFormMsg').textContent = 'Unsaved changes: click Save to apply them.';
     });
@@ -389,7 +425,6 @@
             fillForm(await api('/api/night-grading/settings', json('PUT', {
                 enabled: $('ngEnabled').checked, windowStart: $('ngStart').value, windowEnd: $('ngEnd').value,
                 zone: $('ngZone').value, preset: $('ngPreset').value, baseUrl: $('ngUrl').value,
-                primaryModel: $('ngPrimary').value, backupModel: $('ngBackup').value,
                 timeoutSeconds: Number($('ngTimeout').value), apiKey: $('ngKey').value,
                 clearApiKey: $('ngClearKey').checked })));
             $('ngFormMsg').textContent = 'Saved.';
@@ -401,7 +436,7 @@
 
     $('ngTestPrompt').addEventListener('click', async ev => {
         ev.target.disabled = true;
-        $('ngFormMsg').textContent = 'Asking the saved model (slow models can take minutes)…';
+        $('ngFormMsg').textContent = 'Asking the listed models in order (slow models can take minutes)…';
         try {
             const r = await api('/api/night-grading/settings/test-prompt', json('POST'));
             $('ngFormMsg').textContent = `${r.model} answered in ${(r.elapsedMs / 1000).toFixed(1)} s${r.ok ? '' : ' (unexpected reply)'}.`;

@@ -112,7 +112,10 @@ public class NightGradingApiRestController {
         });
     }
 
-    /** Lists the models a server offers, to fill the model dropdowns. Nothing is saved. */
+    /**
+     * Lists the models a server offers a key, to show which models it may use. Nothing is saved, and
+     * the list real work uses is read from the saved settings.
+     */
     @PostMapping("/settings/test-connection")
     public ResponseEntity<?> testConnection(@RequestBody ConnectionTest request,
             @AuthenticationPrincipal UserDetails userDetails) {
@@ -129,7 +132,10 @@ public class NightGradingApiRestController {
         });
     }
 
-    /** Sends a tiny prompt to the saved model and reports how long it took. */
+    /**
+     * Sends a tiny prompt to the saved server's models, in the order real work tries them, and
+     * reports which model answered and how long it took.
+     */
     @PostMapping("/settings/test-prompt")
     public ResponseEntity<?> testPrompt(@AuthenticationPrincipal UserDetails userDetails) {
         return GradingResponse.signedIn(personRepo, userDetails, person -> {

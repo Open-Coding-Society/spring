@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import com.open.spring.mvc.aiconnections.AiHouseHealth;
 import com.open.spring.mvc.aiconnections.AiHouseModelClient;
+import com.open.spring.mvc.aiconnections.AiHouseModelRoster;
 import com.open.spring.mvc.aiconnections.AiHouseSettingsRepository;
 
 import jakarta.annotation.PreDestroy;
@@ -46,11 +47,14 @@ public class AssignmentNightGradingService {
             int notGradeable, int rubrics, String endReason) {
     }
 
-    /** What the queue page shows about night grading. */
+    /**
+     * What the queue page shows about night grading. {@code houseModels} is the server's model list in
+     * the order models are tried, with what Spring has learned about each.
+     */
     public record Status(boolean enabled, String windowStart, String windowEnd, String zone, boolean windowOpen,
-            boolean running, String preset, boolean houseConfigured, boolean houseAvailable, Instant houseDownUntil,
-            AiHouseHealth.Snapshot houseHealth, List<String> models, Waiting waiting, RunSummary lastRun,
-            Instant lastCheckAt) {
+            boolean running, String preset, boolean houseConfigured, boolean houseKeyMissing, boolean houseAvailable,
+            Instant houseDownUntil, AiHouseHealth.Snapshot houseHealth, AiHouseModelRoster.Snapshot houseModels,
+            Waiting waiting, RunSummary lastRun, Instant lastCheckAt) {
     }
 
     /** Result of a manual start: started or busy. */
@@ -130,7 +134,7 @@ public class AssignmentNightGradingService {
         int notGradeable = 0;
         int rubrics = 0;
         String endReason = "no work left";
-        logger.info("Night grading run started manual={} models={}", manual, settings.current().models());
+        logger.info("Night grading run started manual={} server={}", manual, settings.current().preset());
         try {
             while (true) {
                 if (Thread.currentThread().isInterrupted()) {
@@ -274,8 +278,7 @@ public class AssignmentNightGradingService {
         AiHouseSettingsRepository.HouseSettings current = settings.current();
         return new Status(current.enabled(), current.windowStart(), current.windowEnd(), current.zone(),
                 settings.isNightWindowOpen(), worker != null, current.preset().name(), house.isConfigured(),
-                house.isAvailable(), house.downUntil(), house.health(),
-                current.modelConfigured() ? current.models() : List.of(),
+                house.keyMissing(), house.isAvailable(), house.downUntil(), house.health(), house.roster(),
                 waiting(), lastRun, lastCheckAt);
     }
 

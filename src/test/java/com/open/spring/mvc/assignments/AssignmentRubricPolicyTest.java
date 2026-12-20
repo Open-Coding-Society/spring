@@ -52,7 +52,7 @@ class AssignmentRubricPolicyTest {
         });
         server.start();
         try {
-            var house = AiTestProvider.house("http://127.0.0.1:" + server.getAddress().getPort());
+            var house = AiTestProvider.house(server, "");
             var service = service(server, house);
 
             assertEquals(AssignmentRubricService.SCORING_POLICY_VERSION + "\n\n" + rubric(10),

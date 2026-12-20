@@ -76,7 +76,7 @@ class AssignmentNightGradingServiceTest {
 
     private static AiHouseSettingsRepository.HouseSettings houseSettings() {
         return new AiHouseSettingsRepository.HouseSettings(true, "22:00", "06:00", "America/Los_Angeles",
-                AiHouseSettingsRepository.Preset.CUSTOM, "http://gpu.test/v1", "qwen", "gemma", 900, false,
+                AiHouseSettingsRepository.Preset.CUSTOM, "http://gpu.test/v1", 900, false,
                 Map.of(), null, null);
     }
 
@@ -401,7 +401,7 @@ class AssignmentNightGradingServiceTest {
 
         private AiHouseSettingsRepository.Changes changes() {
             return new AiHouseSettingsRepository.Changes(true, "22:00", "06:00", "UTC", "CUSTOM",
-                    "http://gpu.test/v1", "qwen", "", 900, "secret-key", false);
+                    "http://gpu.test/v1", 900, "secret-key", false);
         }
 
         @Test
