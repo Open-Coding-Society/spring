@@ -168,6 +168,11 @@ public class AssignmentAiGradingService {
         return grade(submission, requester, AiGradingRouter.Order.PERSONAL_FIRST);
     }
 
+    /** Whether the requester could grade with their own keys, checked before reading the submission. */
+    public boolean hasPersonalCredential(Person requester) {
+        return aiRouter.hasPersonalCredential(requester);
+    }
+
     GradeResult grade(AssignmentSubmission submission, Person requester, AiGradingRouter.Order order) throws Exception {
         String previous = MDC.get("aiSubmissionId");
         MDC.put("aiSubmissionId", String.valueOf(submission.getId()));

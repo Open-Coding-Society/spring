@@ -40,7 +40,9 @@ public class AiGradingRouter {
 
     public enum Order {
         PERSONAL_FIRST("live", PERSONAL, SCHOOL),
-        SCHOOL_FIRST("school_first", SCHOOL, PERSONAL);
+        SCHOOL_FIRST("school_first", SCHOOL, PERSONAL),
+        /** A submit during the night window: the house is busy with the night run, which grades any failure. */
+        PERSONAL_ONLY("personal_only", PERSONAL, List.of());
 
         private final String mode;
         private final List<Step> steps;
@@ -84,6 +86,13 @@ public class AiGradingRouter {
 
     public String generate(AiPrompt prompt, Person requester) {
         return generate(prompt, requester, Function.identity());
+    }
+
+    /** True when the requester has a saved key for a provider whose model is configured. Sends nothing. */
+    public boolean hasPersonalCredential(Person requester) {
+        Long id = requester == null ? null : requester.getId();
+        return id != null && PERSONAL.stream().anyMatch(step -> client.isConfigured(step.provider())
+                && connections.credential(id, step.provider()).filter(key -> !key.isBlank()).isPresent());
     }
 
     /**

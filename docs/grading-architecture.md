@@ -234,6 +234,7 @@ how to change provider versus model order, and the response Grading HUB expects 
 | --- | --- |
 | Individual action: submit or revise outside the night window, AI Regrade, Grade now, review evaluation, teacher creating or regenerating a rubric | Requester's Gemini → requester's Groq → OCS Intelligence → system Gemini → system Groq |
 | Pages **Re-run AI grading** (including retry) and [Check similarity](similarity-scan.md) | OCS Intelligence → system Gemini → system Groq → requester's Gemini → requester's Groq |
+| Submit or revise during the night window, when the submitter has a personal key | Submitter's Gemini → submitter's Groq; if both fail, the revision waits for the night run |
 | No personal keys, scheduled work, automatic rubrics, daytime queue, night pass, bulk repair or FRQ batch | OCS Intelligence → system Gemini → system Groq |
 
 The requester is the authenticated person acting now, not the submission owner, group or a
@@ -269,7 +270,8 @@ See [provider diagnostics](personal-ai-keys.md#targeted-diagnostics).
 | --- | --- |
 | Night run | Uses only school providers, one item at a time: queued submissions (`needs_ai_regrade`), never AI-graded submissions, then open assignments without a ready rubric. |
 | 5-minute daytime queue, "Run queue now" | Wait until the window closes. |
-| Student submits (`autoGrade`), rubric requests after auto-create | Defer to the night run. |
+| Student submits (`autoGrade`) | Grades right away with only the submitter's own keys when they have one, since that is their cost and the house is busy. With no personal key, or if those keys fail, the revision is queued for the night run. |
+| Rubric requests after auto-create | Defer to the night run. |
 | Grade now, AI Regrade, review AI evaluation | Remain interactive and try the requester's keys first. |
 
 If the house server is down or not configured, the run still proceeds with system Gemini

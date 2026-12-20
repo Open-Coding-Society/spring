@@ -39,6 +39,7 @@ Switching the primary and backup does not move OCS ahead of a teacher's personal
 | --- | --- | --- |
 | `live` | Individual actions | Personal Gemini → personal Groq → House → system Gemini → system Groq |
 | `school_first` | Pages batch regrades and similarity scans | House → system Gemini → system Groq → personal Gemini → personal Groq |
+| `personal_only` | A submit during the night window, only when the submitter has a personal key | Personal Gemini → personal Groq; a failure queues the revision for the night run |
 | `system` | Queues and scheduled work, no requester | House → system Gemini → system Groq |
 
 **The caller chooses the mode, not the clock or the user's role.** A live request with
@@ -51,7 +52,7 @@ than becoming a background job.
 | Lesson hints | [LessonAiApiController][hints] passes the person asking for help, personal keys first. |
 | **Check similarity** or **Re-run AI grading** | [SimilarityAiJudge][similarity] and the [submission controller][submission] select `Order.SCHOOL_FIRST` for each pair or batch item. They retain the authenticated initiator for fallback, not the students whose work is being checked. |
 | Teacher uses **AI Regrade** during an interview | [Submission controller][submission] passes the authenticated teacher to `grade`. Never look up the student's key on the teacher's behalf. |
-| Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it queues the revision instead of making a live call. |
+| Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it grades right away only when that user has a personal key (`personal_only`); without one, or when those keys fail, it queues the revision for the night run. |
 | **Grade now** vs **Run queue now** | [AssignmentAiRegradeService][queue] passes the requester for one item, including a needed rubric. An entire queue run passes `null`, even when a teacher starts it. |
 | Night pass or automatic rubric | [Night worker][night] and [rubric service][rubric] use school credentials only. Turning off the schedule does not turn off OCS for live work. |
 

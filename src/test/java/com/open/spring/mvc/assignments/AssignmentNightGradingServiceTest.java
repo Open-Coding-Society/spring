@@ -32,6 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import com.open.spring.mvc.aiconnections.AiGradingRouter;
 import com.open.spring.mvc.aiconnections.AiHouseModelClient;
 import com.open.spring.mvc.aiconnections.AiHouseSettingsRepository;
 import com.open.spring.mvc.aiconnections.AiKeyCipher;
@@ -285,39 +286,83 @@ class AssignmentNightGradingServiceTest {
         assertEquals("no work left", night.status().lastRun().endReason());
     }
 
-    /** Daytime requests defer their automatic work to the night queue. */
+    /** Daytime requests defer their automatic work to the night queue, except a submitter's own keys. */
     @Nested
     class DaytimePathsAtNight {
-        @Test
-        void autoGradeOnlyQueuesTheRevision() throws Exception {
-            var aiGradingService = mock(AssignmentAiGradingService.class);
-            var grader = new SubmissionAiGrader(aiGradingService, gradingService, mock(GradeReviewService.class), settings);
-            var work = submission(100L, assignment(10L, "pilot"));
+        private final AssignmentAiGradingService aiGradingService = mock(AssignmentAiGradingService.class);
+        private final SubmissionAiGrader grader =
+                new SubmissionAiGrader(aiGradingService, gradingService, mock(GradeReviewService.class), settings);
+        private final AssignmentSubmission work = submission(100L, assignment(10L, "pilot"));
+        private final Person student = AssignmentCreatorFixtures.student(7L, "student");
+
+        @BeforeEach
+        void revisionThree() {
             work.setRevision(3);
             when(gradingService.flagForAiRegrade(100L, 3)).thenReturn(true);
+            when(gradingService.currentState(100L)).thenReturn(Optional.of(new SubmissionGradingState(
+                    100L, 3, null, null, null, null, null, null, false, null, null, false, null)));
+        }
 
-            var result = grader.autoGrade(work, AssignmentCreatorFixtures.student(7L, "student"));
+        @Test
+        void autoGradeQueuesTheRevisionWhenTheSubmitterHasNoKeys() throws Exception {
+            var result = grader.autoGrade(work, student);
 
             assertEquals(GradingOutcome.AI_FAILED, result.outcome());
             assertEquals("Queued for night grading.", result.detail());
             verify(gradingService).flagForAiRegrade(100L, 3);
-            verifyNoInteractions(aiGradingService);
+            verify(aiGradingService).hasPersonalCredential(student);
+            verify(aiGradingService, never()).grade(any(), any());
+            verify(aiGradingService, never()).grade(any(), any(), any());
+        }
+
+        @Test
+        void autoGradeUsesOnlyTheSubmittersOwnKeysAndDoesNotQueue() throws Exception {
+            var graded = AssignmentAiGradingService.GradeResult.graded(0.8, 3, "Good.", false);
+            when(aiGradingService.hasPersonalCredential(student)).thenReturn(true);
+            when(aiGradingService.grade(work, student, AiGradingRouter.Order.PERSONAL_ONLY)).thenReturn(graded);
+            when(gradingService.recordAiGrade(100L, 3, graded))
+                    .thenReturn(new GradingResult(GradingOutcome.AI_GRADE_APPLIED, null, null));
+
+            var result = grader.autoGrade(work, student);
+
+            assertEquals(GradingOutcome.AI_GRADE_APPLIED, result.outcome());
+            verify(gradingService, never()).flagForAiRegrade(anyLong(), org.mockito.ArgumentMatchers.anyInt());
+            verify(aiGradingService, never()).grade(work, student);
+        }
+
+        @Test
+        void autoGradeQueuesTheRevisionWhenTheSubmittersKeysFail() throws Exception {
+            when(aiGradingService.hasPersonalCredential(student)).thenReturn(true);
+            when(aiGradingService.grade(work, student, AiGradingRouter.Order.PERSONAL_ONLY))
+                    .thenReturn(AssignmentAiGradingService.GradeResult.failed("quota"));
+
+            var result = grader.autoGrade(work, student);
+
+            assertEquals("Queued for night grading.", result.detail());
+            verify(gradingService).flagForAiRegrade(100L, 3);
+            verify(gradingService, never()).recordAiGrade(anyLong(), org.mockito.ArgumentMatchers.anyInt(), any());
+        }
+
+        @Test
+        void autoGradeQueuesTheRevisionWhenTheKeyLookupFails() throws Exception {
+            when(aiGradingService.hasPersonalCredential(student)).thenThrow(new IllegalStateException("db"));
+
+            var result = grader.autoGrade(work, student);
+
+            assertEquals("Queued for night grading.", result.detail());
+            verify(gradingService).flagForAiRegrade(100L, 3);
+            verify(aiGradingService, never()).grade(any(), any(), any());
         }
 
         @Test
         void autoGradeGradesNormallyInTheDay() throws Exception {
             when(settings.isNightWindowOpen()).thenReturn(false);
-            var aiGradingService = mock(AssignmentAiGradingService.class);
-            var grader = new SubmissionAiGrader(aiGradingService, gradingService, mock(GradeReviewService.class), settings);
-            var work = submission(100L, assignment(10L, "pilot"));
-            when(gradingService.currentState(100L)).thenReturn(Optional.of(new SubmissionGradingState(
-                    100L, 1, null, null, null, null, null, null, false, null, null, false, null)));
-            var student = AssignmentCreatorFixtures.student(7L, "student");
             when(aiGradingService.grade(work, student)).thenReturn(AssignmentAiGradingService.GradeResult.failed("x"));
 
             grader.autoGrade(work, student);
 
             verify(aiGradingService).grade(work, student);
+            verify(aiGradingService, never()).hasPersonalCredential(any());
         }
 
         @Test

@@ -72,16 +72,12 @@ public class SubmissionAiGrader {
 
     /**
      * Grades right after a submit or revision; a failure queues the revision for a retry. During
-     * the night grading window it queues the revision for the house-first run with API fallback.
+     * the night grading window only the submitter's own keys grade right away; without them, or
+     * when they fail, the revision is queued for the house-first night run with API fallback.
      */
     public GradingResult autoGrade(AssignmentSubmission submission, Person requester) {
         if (nightSettings != null && nightSettings.isNightWindowOpen()) {
-            if (gradingService.flagForAiRegrade(submission.getId(), submission.currentRevision())) {
-                gradingService.refresh(submission);
-            }
-            logger.info("AI grade for submission={} queued for night grading", submission.getId());
-            return new GradingResult(GradingOutcome.AI_FAILED,
-                    gradingService.currentState(submission.getId()).orElse(null), "Queued for night grading.");
+            return autoGradeAtNight(submission, requester);
         }
         GradingResult result = grade(submission, requester);
         if (result.outcome() == GradingOutcome.AI_FAILED
@@ -89,6 +85,33 @@ public class SubmissionAiGrader {
             gradingService.refresh(submission);
         }
         return result;
+    }
+
+    /** Checks for keys first, so a keyless submit neither reads the Gist nor logs a failed route. */
+    private GradingResult autoGradeAtNight(AssignmentSubmission submission, Person requester) {
+        if (hasPersonalCredential(requester)) {
+            GradingResult personal = grade(submission, requester, AiGradingRouter.Order.PERSONAL_ONLY);
+            if (personal.outcome() != GradingOutcome.AI_FAILED) {
+                return personal;
+            }
+        }
+        if (gradingService.flagForAiRegrade(submission.getId(), submission.currentRevision())) {
+            gradingService.refresh(submission);
+        }
+        logger.info("AI grade for submission={} queued for night grading", submission.getId());
+        return new GradingResult(GradingOutcome.AI_FAILED,
+                gradingService.currentState(submission.getId()).orElse(null), "Queued for night grading.");
+    }
+
+    /** Like a failed grade, a failed key lookup must not fail the submit; the night run grades it. */
+    private boolean hasPersonalCredential(Person requester) {
+        try {
+            return aiGradingService.hasPersonalCredential(requester);
+        } catch (RuntimeException e) {
+            logger.warn("Personal AI key lookup failed failureType={}; queuing for night grading",
+                    e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /** Re-evaluates a submission under review as evidence; the grade itself is not changed. */
@@ -107,9 +130,9 @@ public class SubmissionAiGrader {
     private AssignmentAiGradingService.GradeResult callAi(AssignmentSubmission submission, Person requester,
             AiGradingRouter.Order order) {
         try {
-            return order == AiGradingRouter.Order.SCHOOL_FIRST
-                    ? aiGradingService.grade(submission, requester, order)
-                    : aiGradingService.grade(submission, requester);
+            return order == AiGradingRouter.Order.PERSONAL_FIRST
+                    ? aiGradingService.grade(submission, requester)
+                    : aiGradingService.grade(submission, requester, order);
         } catch (Exception e) {
             logger.warn("AI grading failed submission={} failureType={}", submission.getId(), e.getClass().getSimpleName());
             return AssignmentAiGradingService.GradeResult.failed("The AI grade could not be completed.");

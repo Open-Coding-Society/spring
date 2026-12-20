@@ -88,6 +88,25 @@ class AiGradingRouterTest {
         order.verify(connections).credential(42, AiProvider.groq);
         order.verify(client).generate(AiProvider.groq, "personal-groq", GRADE);
     }
+    @Test void personalOnlyNeverReachesTheHouseOrSystemKeys() {
+        when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
+        assertThrows(AiProviderFailure.class,
+                () -> router.generate(GRADE, requester, AiGradingRouter.Order.PERSONAL_ONLY, text -> text));
+        verify(client).generate(AiProvider.gemini, "personal-gemini", GRADE);
+        verify(client).generate(AiProvider.groq, "personal-groq", GRADE);
+        verify(client, never()).generate(any(), eq("system-gemini"), any());
+        verify(client, never()).generate(any(), eq("system-groq"), any());
+        verifyNoInteractions(school);
+    }
+    @Test void hasPersonalCredentialNeedsASavedKeyForAConfiguredModel() {
+        assertTrue(router.hasPersonalCredential(requester));
+        assertFalse(router.hasPersonalCredential(null));
+        when(connections.credential(42, AiProvider.gemini)).thenReturn(Optional.empty());
+        when(client.isConfigured(AiProvider.groq)).thenReturn(false);
+        assertFalse(router.hasPersonalCredential(requester));
+        verifyNoInteractions(school);
+        verify(client, never()).generate(any(), any(), any());
+    }
     @Test void schoolFirstDoesNotRetryASharedKey() {
         when(school.isAvailable()).thenReturn(false);
         when(connections.credential(42, AiProvider.gemini)).thenReturn(Optional.of("system-gemini"));
