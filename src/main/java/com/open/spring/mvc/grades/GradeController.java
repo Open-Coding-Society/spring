@@ -39,10 +39,20 @@ public class GradeController {
     @Autowired
     private com.open.spring.mvc.gist.GitHubGistClient gitHubGistClient;
 
+    // Grades hold scores and teacher comments, so a student reads only their own; teachers and
+    // admins read everyone's. (PersonApiController hides other people's grades the same way.)
+    private List<com.open.spring.mvc.person.Person> visiblePeople(UserDetails caller) {
+        if (isStaff(caller)) {
+            return personRepository.findAll();
+        }
+        com.open.spring.mvc.person.Person self = caller == null ? null : personRepository.findByUid(caller.getUsername());
+        return self == null ? List.of() : List.of(self);
+    }
+
     @GetMapping
-    public List<Grade> getAllGrades() {
+    public List<Grade> getAllGrades(@AuthenticationPrincipal UserDetails caller) {
         List<Grade> out = new ArrayList<>();
-        for (com.open.spring.mvc.person.Person p : personRepository.findAll()) {
+        for (com.open.spring.mvc.person.Person p : visiblePeople(caller)) {
             List<Map<String, Object>> gjs = p.getGradesJson();
             if (gjs == null) continue;
             for (Map<String, Object> m : gjs) {
@@ -55,8 +65,8 @@ public class GradeController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Grade> getGradeById(@PathVariable Long id) {
-        for (com.open.spring.mvc.person.Person p : personRepository.findAll()) {
+    public ResponseEntity<Grade> getGradeById(@AuthenticationPrincipal UserDetails caller, @PathVariable Long id) {
+        for (com.open.spring.mvc.person.Person p : visiblePeople(caller)) {
             List<Map<String, Object>> gjs = p.getGradesJson();
             if (gjs == null) continue;
             for (Map<String, Object> m : gjs) {
@@ -72,9 +82,10 @@ public class GradeController {
     }
 
     @GetMapping("/student/{uid}")
-    public List<Grade> getGradesByStudent(@PathVariable String uid) {
-        com.open.spring.mvc.person.Person p = personRepository.findByUid(uid);
+    public List<Grade> getGradesByStudent(@AuthenticationPrincipal UserDetails caller, @PathVariable String uid) {
         List<Grade> out = new ArrayList<>();
+        if (!isStaff(caller) && (caller == null || !caller.getUsername().equals(uid))) return out;
+        com.open.spring.mvc.person.Person p = personRepository.findByUid(uid);
         if (p == null) return out;
         List<Map<String, Object>> gjs = p.getGradesJson();
         if (gjs == null) return out;
@@ -87,9 +98,9 @@ public class GradeController {
     }
 
     @GetMapping("/assignment/{assignment}")
-    public List<Grade> getGradesByAssignment(@PathVariable String assignment) {
+    public List<Grade> getGradesByAssignment(@AuthenticationPrincipal UserDetails caller, @PathVariable String assignment) {
         List<Grade> out = new ArrayList<>();
-        for (com.open.spring.mvc.person.Person p : personRepository.findAll()) {
+        for (com.open.spring.mvc.person.Person p : visiblePeople(caller)) {
             List<Map<String, Object>> gjs = p.getGradesJson();
             if (gjs == null) continue;
             for (Map<String, Object> m : gjs) {
