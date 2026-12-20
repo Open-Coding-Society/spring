@@ -56,6 +56,12 @@ public class AssignmentAuthorizationService {
         if (user == null || submission == null) {
             return false;
         }
+        // Nobody but a teacher or admin grades their own work. Any student can become an
+        // assignment's grader through /teamteach/signup/{id}, and that grant covers every
+        // submission, the student's own included.
+        if (!isTeacherOrAdmin(user) && isSubmitter(user, submission)) {
+            return false;
+        }
         if (canManage(user, submission.getAssignment())) {
             return true;
         }
