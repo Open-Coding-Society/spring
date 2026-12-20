@@ -5,6 +5,7 @@ import org.springframework.web.client.RestClient;
 
 import io.github.cdimascio.dotenv.Dotenv;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
@@ -32,17 +33,28 @@ public class JavaRunnerApiController {
     private final LocalJavaRunner localJavaRunner;
     private final RestClient restClient;
     private final boolean isProduction;
+    private final boolean allowLocalRunner;
     private final String runnerUrl;
 
+    @Autowired
     public JavaRunnerApiController(RestClient.Builder builder, LocalJavaRunner localJavaRunner) {
+        this(builder, localJavaRunner, Dotenv.configure().ignoreIfMissing().load());
+    }
+
+    JavaRunnerApiController(RestClient.Builder builder, LocalJavaRunner localJavaRunner, Dotenv dotenv) {
+        this(builder, localJavaRunner,
+                Boolean.parseBoolean(dotenv.get("IS_PRODUCTION", "false")),
+                Boolean.parseBoolean(dotenv.get("ALLOW_LOCAL_JAVA_RUNNER", "false")),
+                dotenv.get("JAVA_RUNNER_URL", "http://code_runner:8592"));
+    }
+
+    JavaRunnerApiController(RestClient.Builder builder, LocalJavaRunner localJavaRunner,
+            boolean isProduction, boolean allowLocalRunner, String runnerUrl) {
         this.restClient = runnerClient(builder, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         this.localJavaRunner = localJavaRunner;
-
-        final Dotenv dotenv = Dotenv.configure().ignoreIfMissing().load();
-
-        this.isProduction = Boolean.parseBoolean(dotenv.get("IS_PRODUCTION", "false"));
-
-        this.runnerUrl = dotenv.get("JAVA_RUNNER_URL", "http://code_runner:8592");
+        this.isProduction = isProduction;
+        this.allowLocalRunner = allowLocalRunner;
+        this.runnerUrl = runnerUrl;
     }
 
     static RestClient runnerClient(RestClient.Builder builder, int connectTimeoutMs, int readTimeoutMs) {
@@ -71,11 +83,10 @@ public class JavaRunnerApiController {
             HttpServletRequest request) {
 
         // /run/** needs no login, and the local runner compiles and runs the code as this
-        // server's own process, with no sandbox. So it only serves a developer calling
-        // from the same machine. A request that came through a proxy (nginx sets the
-        // forwarding headers) or from another host goes to the sandboxed Docker runner,
-        // even when IS_PRODUCTION was left unset.
-        if (isProduction || !isDirectLocalRequest(request)) {
+        // server's own process, with no sandbox. So it is off unless a developer turns it on
+        // with ALLOW_LOCAL_JAVA_RUNNER=true, and even then it only serves a direct request from
+        // the same machine. Everything else goes to the sandboxed Docker runner.
+        if (isProduction || !allowLocalRunner || !isDirectLocalRequest(request)) {
             return runInDocker(body);
         }
 

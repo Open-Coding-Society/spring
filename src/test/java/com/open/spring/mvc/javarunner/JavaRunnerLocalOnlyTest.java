@@ -34,9 +34,23 @@ class JavaRunnerLocalOnlyTest {
     void setUp() throws Exception {
         localRunner = mock(LocalJavaRunner.class);
         when(localRunner.run(any())).thenReturn("ran locally");
-        JavaRunnerApiController controller = new JavaRunnerApiController(RestClient.builder(), localRunner);
-        // The app sets server.forward-headers-strategy=framework, which installs this filter.
-        mvc = MockMvcBuilders.standaloneSetup(controller).addFilters(new ForwardedHeaderFilter()).build();
+        mvc = mvcFor(true);
+    }
+
+    private MockMvc mvcFor(boolean allowLocalRunner) {
+        // The Docker runner URL points nowhere, so only a local run can answer "ran locally".
+        JavaRunnerApiController controller = new JavaRunnerApiController(
+                RestClient.builder(), localRunner, false, allowLocalRunner, "http://127.0.0.1:9");
+        // Covers the framework strategy too: this filter rewrites the remote address from the headers.
+        return MockMvcBuilders.standaloneSetup(controller).addFilters(new ForwardedHeaderFilter()).build();
+    }
+
+    @Test
+    void theLocalRunnerIsOffUnlessADeveloperTurnsItOn() throws Exception {
+        MockMvc defaults = mvcFor(false);
+        defaults.perform(run("127.0.0.1"));
+        defaults.perform(run("172.18.0.5").header("X-Forwarded-For", "127.0.0.1"));
+        verify(localRunner, never()).run(any());
     }
 
     private MockHttpServletRequestBuilder run(String remoteAddr) {
