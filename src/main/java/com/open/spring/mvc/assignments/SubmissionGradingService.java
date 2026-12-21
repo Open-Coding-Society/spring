@@ -247,7 +247,23 @@ public class SubmissionGradingService {
     public boolean canManage(Long submissionId, Person person) {
         return submissionRepo.findById(submissionId)
                 .map(submission -> authorizationService.canManageSubmission(person, submission))
-                .orElse(false);
+                .orElse(false)
+                && !wroteIt(submissionId, person);
+    }
+
+    /**
+     * Whether a student handed in or revised this submission, from its history. canManageSubmission
+     * checks the submitting group's members as they are now; this still refuses someone who
+     * submitted for a group and then left it. Teachers and admins may grade their own.
+     */
+    private boolean wroteIt(Long submissionId, Person person) {
+        if (person == null || person.getId() == null || authorizationService.isTeacherOrAdmin(person)) {
+            return false;
+        }
+        return eventRepo.findBySubmissionIdOrderByIdAsc(submissionId).stream()
+                .anyMatch(event -> (event.getType() == SubmissionGradeEventEntity.Type.SUBMITTED
+                        || event.getType() == SubmissionGradeEventEntity.Type.REVISED)
+                        && person.getId().equals(event.getActorId()));
     }
 
     @Transactional(readOnly = true)
@@ -307,7 +323,7 @@ public class SubmissionGradingService {
             return Guarded.refused(GradingResult.notFound());
         }
         AssignmentSubmission submission = submissionRepo.findById(submissionId).orElseThrow();
-        if (!authorizationService.canManageSubmission(person, submission)) {
+        if (!authorizationService.canManageSubmission(person, submission) || wroteIt(submissionId, person)) {
             return Guarded.refused(GradingResult.notPermitted());
         }
         SubmissionGradingState state = submissionRepo.findGradingState(submissionId).orElseThrow();

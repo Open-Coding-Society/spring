@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import com.open.spring.mvc.groups.Groups;
 import com.open.spring.mvc.person.Person;
 
 /** Outcomes and history entries of {@link SubmissionGradingService}; the SQL is covered by the SQLite test. */
@@ -171,6 +172,23 @@ class SubmissionGradingServiceTest {
         order.verify(submissionRepo).findById(100L);
         order.verify(submissionRepo).findGradingState(100L);
         order.verify(submissionRepo).applyManualOverride(eq(100L), eq(1), eq(0.5), any(), any());
+    }
+
+    @Test
+    void aGraderWhoSubmittedForAGroupTheyLeftStillCannotGradeIt() {
+        // The submitting group's members are read as they are now, so leaving the group after
+        // handing in would otherwise pass canManageSubmission. The history remembers who submitted.
+        Person grader = student(5L, "csse-grader");
+        submission.getAssignment().setAssignedGraders(List.of(grader));
+        submission.setSubmitter(new Groups("Team", "3", "CSA", List.of(student(7L, "teammate"))));
+        SubmissionGradeEventEntity submitted = SubmissionGradeEventEntity.of(100L, 1,
+                SubmissionGradeEventEntity.Type.SUBMITTED, LocalDateTime.of(2026, 10, 1, 9, 0));
+        submitted.setActorId(5L);
+        when(eventRepo.findBySubmissionIdOrderByIdAsc(100L)).thenReturn(List.of(submitted));
+
+        assertEquals(GradingOutcome.NOT_PERMITTED, service.applyManualGrade(100L, grader, null, 1.0, null).outcome());
+        assertFalse(service.canManage(100L, grader));
+        verify(submissionRepo, never()).applyManualOverride(anyLong(), anyInt(), any(), any(), any());
     }
 
     @Test

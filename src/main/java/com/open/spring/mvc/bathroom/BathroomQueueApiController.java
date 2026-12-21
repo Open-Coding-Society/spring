@@ -19,6 +19,8 @@ import com.open.spring.mvc.person.PersonJpaRepository;
 import com.open.spring.mvc.analytics.OCSAnalytics;
 import com.open.spring.mvc.analytics.OCSAnalyticsRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -354,9 +356,14 @@ public class BathroomQueueApiController {
         return new ResponseEntity<>(repository.findAll(), HttpStatus.OK);
     }
 
+    // The role parameter is still accepted from old pages but no longer decides anything: a
+    // caller could just write role=ADMIN. The signed-in account must have ROLE_ADMIN.
     @DeleteMapping("/clear")
-    public ResponseEntity<?> clearTable(@RequestParam(required = false) String role) {
-        if (!"ADMIN".equalsIgnoreCase(role)) {
+    public ResponseEntity<?> clearTable(@RequestParam(required = false) String role,
+            @AuthenticationPrincipal UserDetails caller) {
+        boolean admin = caller != null && caller.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (!admin) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("status", "error", "message", "Unauthorized — Admin access required"));
         }

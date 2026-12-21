@@ -14,6 +14,9 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import javax.crypto.*;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 
@@ -27,16 +30,45 @@ public class JwtTokenUtil {
 	@Value("${jwt.cookie.max-age:604800}")
 	private long tokenValiditySeconds;
 
-	@Value("${jwt.secret}")
+	// The signing key comes from JWT_SECRET (base64). The value that used to be the default in
+	// application.properties is public in this repository, so anyone could sign a token for any
+	// uid, an admin included. That value is refused like an unset one.
+	static final String PUBLIC_SAMPLE_SECRET = "bmlnaHRoYXdrY29kaW5nc29jaWV0eWFwY29tcHV0ZXJzY2llbmNlYQ==";
+
+	private static final Logger log = LoggerFactory.getLogger(JwtTokenUtil.class);
+
+	@Value("${jwt.secret:}")
 	private String secret;
 
 	@Autowired
 	private PersonJpaRepository personJpaRepository;
 
+	private volatile SecretKey secretKey;
+
 	private SecretKey getSecretKey() {
-		byte[] ptsecret = Base64.getDecoder().decode(this.secret);
-		SecretKey k = Keys.hmacShaKeyFor(ptsecret);
+		SecretKey k = secretKey;
+		if (k == null) {
+			synchronized (this) {
+				if (secretKey == null) {
+					secretKey = signingKey(secret);
+				}
+				k = secretKey;
+			}
+		}
 		return k;
+	}
+
+	static SecretKey signingKey(String configured) {
+		String value = configured == null ? "" : configured.trim();
+		if (value.isEmpty() || PUBLIC_SAMPLE_SECRET.equals(value)) {
+			// A random key keeps the app working (handy locally), but every restart signs
+			// everyone out, which is the sign that JWT_SECRET is missing in production.
+			log.error("JWT_SECRET is {}; using a random signing key until it is set. "
+					+ "Logins will not survive a restart. Generate one with: openssl rand -base64 64",
+					value.isEmpty() ? "not set" : "the public sample value");
+			return Jwts.SIG.HS512.key().build();
+		}
+		return Keys.hmacShaKeyFor(Base64.getDecoder().decode(value));
 	}
 
 	//retrieve username from jwt token

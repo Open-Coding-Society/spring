@@ -165,4 +165,41 @@ class AssignmentAuthorizationServiceTest {
         assertFalse(service.isSubmitter(null, solo));
         assertFalse(service.isSubmitter(otherStudent, null));
     }
+
+    @Test
+    void aGraderCannotGradeTheirOwnSubmission() {
+        // Any student can join a team teach assignment's graders (/teamteach/signup/{id}),
+        // which must not let them grade their own work or their group's.
+        Person grader = student(5L, "csse-grader");
+        assignmentA.setAssignedGraders(List.of(grader));
+        AssignmentSubmission own = submission(100L, assignmentA);
+        own.setSubmitter(student(5L, "csse-grader"));
+        AssignmentSubmission groupWork = submission(101L, assignmentA);
+        groupWork.setSubmitter(new Groups("Team", "3", "CSA", List.of(student(7L, "teammate"), grader)));
+        AssignmentSubmission classmate = submission(102L, assignmentA);
+        classmate.setSubmitter(otherStudent);
+
+        assertFalse(service.canManageSubmission(grader, own));
+        assertFalse(service.canManageSubmission(grader, groupWork));
+        assertTrue(service.canManageSubmission(grader, classmate));
+    }
+
+    @Test
+    void aSubmissionLevelGraderCannotBeAssignedTheirOwnSubmission() {
+        Person peer = student(6L, "peer-grader");
+        AssignmentSubmission own = submission(100L, assignmentA);
+        own.setSubmitter(peer);
+        own.setAssignedGraders(List.of(peer));
+
+        assertFalse(service.canManageSubmission(peer, own));
+    }
+
+    @Test
+    void aTeacherStillGradesWorkTheySubmitted() {
+        Person teacher = teacher(3L, "mort");
+        AssignmentSubmission own = submission(100L, assignmentA);
+        own.setSubmitter(teacher);
+
+        assertTrue(service.canManageSubmission(teacher, own));
+    }
 }
