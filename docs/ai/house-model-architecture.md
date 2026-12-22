@@ -7,7 +7,7 @@ Spring calls the HTTPS API at `ai.opencodingsociety.com`. In Spring's code and
 logs, `house` is the name for this shared AI provider.
 
 For the joint rollout and acceptance checks, see the
-[House AI design: grading first, conversation next](ai-house-model-design.md).
+[House AI design: grading first, conversation next](house-model-design.md).
 
 ```text
 Spring (client)                         OCS Intelligence (service)
@@ -42,7 +42,7 @@ uses two paths relative to the configured API base, sent by
   from `choices[0].message.content`. **Send test prompt** checks this call.
 
 If no listed model can answer, Spring's
-[provider fallback](ai-model-architecture.md#which-model-runs-first) continues
+[provider fallback](model-architecture.md#which-model-runs-first) continues
 to Gemini, then Groq.
 
 ## Which model answers
@@ -71,7 +71,7 @@ reads each status together with the error text, because LiteLLM uses one status
 for different problems: a 429 can mean busy or no copy running, and a 400 can
 mean a bad request or a model the key can't use. The texts it looks for are
 listed in
-[request 7 to OCS](ai-house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api).
+[request 7 to OCS](house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api).
 A status it doesn't classify, such as a plain 400, is an ordinary failure.
 
 - **A refused connection** takes House out at once without asking the other
@@ -111,7 +111,7 @@ shows each listed model in try order, with its answers, average time, failures,
 busy count, last result and how long it stays at the end. What Spring learns is
 kept in memory. It is cleared on restart or when the server URL changes, and a
 model no longer listed is forgotten. See the
-[limitations](ai-house-model-design.md#limitations).
+[limitations](house-model-design.md#limitations).
 
 ## When the server is down
 
@@ -175,7 +175,7 @@ and restart or redeploy. [application.properties](../../src/main/resources/appli
 defines the API base (`ai.house.ocs.url`). Spring names no models: to change
 which models Spring uses, or their order, change the models on Spring's key at
 OCS. Spring follows when it next reads the list; see the
-[model rollout steps](ai-model-architecture.md#roll-out-a-new-ocs-model-without-changing-java).
+[model rollout steps](model-architecture.md#roll-out-a-new-ocs-model-without-changing-java).
 Saved admin settings (preset, URL, key and timeout) take precedence over the
 environment. The retired settings `ai.house.models`, `ai.house.ocs.models` and
 `AI_HOUSE_MODELS` are ignored, and Spring logs a warning at startup if one is set.
@@ -185,7 +185,7 @@ environment. The retired settings `ai.house.models`, `ai.house.ocs.models` and
 Implement the same two paths described above. `GET /models` must list the models
 Spring may use, in the order to try them. Spring reads the OpenAI-style
 `data[].id`, and also Ollama-style `models[].name`. Return the error statuses and
-texts in [request 7 to OCS](ai-house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api)
+texts in [request 7 to OCS](house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api)
 so Spring can tell a missing model from a down server; any other error counts
 as an ordinary failure. Spring does not need a new client or preset for each
 serving technology. On a deployment with no saved overrides, set the URL in
@@ -212,5 +212,5 @@ refer to Spring's machine or container, not to OCS infrastructure or fallbacks.
 ## Proposal: describe the request purpose
 
 Spring does not send purpose metadata today. The
-[proposed request format](ai-house-model-design.md#proposed-evolution-request-a-capability-not-a-specific-model)
+[proposed request format](house-model-design.md#proposed-evolution-request-a-capability-not-a-specific-model)
 separates the purpose of the work from whether someone is waiting for the answer.

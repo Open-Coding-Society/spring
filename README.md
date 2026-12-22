@@ -47,15 +47,17 @@ The site is build on Springboot.  The project is primarly used to store and retr
 
 ## Architecture guides
 
-- [Group chat architecture guide](docs/group-chat-architecture.md) — explains groups and group chat: the REST routes, the STOMP WebSocket on port 8589, S3 message storage, a diagram, known issues, and `api/groups.http`.
-- [Toolchain architecture guide](docs/toolchain-architecture.md) — explains Setup, Scoring, Help, the interactive local agent, report-upload versus station-check flows, API routes, and persistence.
-- [Announcement architecture guide](docs/announcement-architecture.md) — a small example of the five standard parts (REST controller, entity, JPA repository, service, table initializer), with its routes, a diagram, and `api/announcement.http`.
-- [AI model architecture guide](docs/ai/ai-model-architecture.md) — shared provider configuration, fallback behavior, and how to add or change a model. Start with [AI service keys](#ai-service-keys).
-- [Spring as a client of OCS Intelligence](docs/ai/ai-house-model-architecture.md) — what Spring requests and what the AI service manages.
-- [Grading architecture guide](docs/grading-architecture.md) — AI and manual grades, revisions, student petitions, closing an assignment, and teacher reviews. Try the routes with [api/grading.http](api/grading.http).
-- [UI Builder architecture guide](docs/ui-builder-architecture.md) — how Spring stores, checks, publishes and shares the Pages UI Builder's page documents: who may edit and see a page, the row lock and versions, the routes, the tables, known issues, and `api/ui-builder.http`.
-- [Lesson feedback architecture guide](docs/lessons/lesson-feedback-architecture.md) — students' two-step ratings of a team-taught lesson, locked ratings, homework that waits for feedback, and the teachers' live Lesson Summary. Try the routes with [api/lessonfeedback.http](api/lessonfeedback.http).
-- [Lesson requirements architecture guide](docs/lessons/lesson-requirements-architecture.md) — teachers require "any N lessons of a unit" for chosen students and read who has met it; units come from the Pages sync. Try the routes with [api/lessonrequirements.http](api/lessonrequirements.http).
+Open a guide by its file name for more information. The guides live in the [docs](docs/) folder, in subfolders that the Pages site shows as Topics groups, so look for the name rather than a path (for example `find docs -name grading-architecture.md`).
+
+- Group chat architecture guide (`group-chat-architecture.md`) — explains groups and group chat: the REST routes, the STOMP WebSocket on port 8589, S3 message storage, a diagram, known issues, and `api/groups.http`.
+- Toolchain architecture guide (`toolchain-architecture.md`) — explains Setup, Scoring, Help, the interactive local agent, report-upload versus station-check flows, API routes, and persistence.
+- Announcement architecture guide (`announcement-architecture.md`) — a small example of the five standard parts (REST controller, entity, JPA repository, service, table initializer), with its routes, a diagram, and `api/announcement.http`.
+- AI model architecture guide (`model-architecture.md`) — shared provider configuration, fallback behavior, and how to add or change a model. Start with [AI service keys](#ai-service-keys).
+- Spring as a client of OCS Intelligence (`house-model-architecture.md`) — what Spring requests and what the AI service manages.
+- Grading architecture guide (`grading-architecture.md`) — AI and manual grades, revisions, student petitions, closing an assignment, and teacher reviews. Try the routes with [api/grading.http](api/grading.http).
+- UI Builder architecture guide (`ui-builder-architecture.md`) — how Spring stores, checks, publishes and shares the Pages UI Builder's page documents: who may edit and see a page, the row lock and versions, the routes, the tables, known issues, and `api/ui-builder.http`.
+- Lesson feedback architecture guide (`feedback-architecture.md`) — students' two-step ratings of a team-taught lesson, locked ratings, homework that waits for feedback, and the teachers' live Lesson Summary. Try the routes with [api/lessonfeedback.http](api/lessonfeedback.http).
+- Lesson requirements architecture guide (`requirements-architecture.md`) — teachers require "any N lessons of a unit" for chosen students and read who has met it; units come from the Pages sync. Try the routes with [api/lessonrequirements.http](api/lessonrequirements.http).
 
 The Java implementation for CS Pathway is now together in `src/main/java/com/open/spring/mvc/toolchain/`. The interactive Toolchain Trail agent/session flow is the current integrated station-check implementation. A separate text-report upload and AI-review flow is still present in the code; confirm whether students still use it before removing it. Existing `/api/cs-pathway` and `/api/toolchain` routes are preserved even though the Java package and class names are now unified.
 
@@ -95,7 +97,7 @@ Java 21 or higher is requirement using VSCode tooling.
 person.default-password=${DEFAULT_PASSWORD:DefaultPassword123!}
 ```
 
-- Video calls are off by default (`calls.enabled=false`), so a server without a Galène server is unchanged. To turn them on, set `GALENE_URL`, `GALENE_KEY` and `GALENE_TURN` and `calls.enabled=true` in `.env`. The steps, and every calls setting with its default, are in [docs/calls/calls-deployment.md](docs/calls/calls-deployment.md).
+- Video calls are off by default (`calls.enabled=false`), so a server without a Galène server is unchanged. To turn them on, set `GALENE_URL`, `GALENE_KEY` and `GALENE_TURN` and `calls.enabled=true` in `.env`. Open `calls-deployment.md` for the steps and every calls setting with its default.
 
 ```text
 calls.enabled=false
@@ -140,7 +142,7 @@ overrides are needed just to enable a provider.
 Users may also save personal provider keys in their profile. To encrypt keys saved through
 the application, configure `AI_KEY_ENCRYPTION_KEY` once and preserve it across restarts
 and deployments. It is not required for provider keys supplied through the environment.
-See [personal key setup](docs/profile/personal-ai-keys.md) for details.
+Open `personal-ai-keys.md` for more information on personal key setup.
 
 ## Run Project
 
@@ -253,7 +255,7 @@ PUSH_VAPID_PRIVATE_KEY=
 PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 
 # Video calls (optional), on a Galène server (MIT). Calls are off without these.
-# Setup: docs/calls/calls-deployment.md. Make the key with:
+# Setup: open calls-deployment.md for more information. Make the key with:
 #   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 # GALENE_URL=https://galene.opencodingsociety.com
 # GALENE_KEY=

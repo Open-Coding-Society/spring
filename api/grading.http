@@ -2,7 +2,7 @@
 
 Exercises the grading lifecycle with the VS Code REST Client: AI and manual
 grades, a revision that keeps the manual grade, a student's petition, close,
-and a teacher review after close. See docs/grading-architecture.md.
+and a teacher review after close. Open grading-architecture.md for more information.
 
 Select the `local` or `deployed` environment. `baseUrl`, `adminUid` and
 `adminPassword` are the variables `toolchain.http` uses; this file also needs

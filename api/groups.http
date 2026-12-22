@@ -3,7 +3,7 @@
 This file exercises the group and group chat REST routes under
 `/api/groups`. It creates a test group, adds and removes you as a member,
 sends and reads chat messages, checks unread counts, and deletes the group
-at the end. See docs/group-chat-architecture.md for how groups and chat fit
+at the end. Open group-chat-architecture.md for how groups and chat fit
 together, including the realtime WebSocket side, which a .http file cannot
 test.
 

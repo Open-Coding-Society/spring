@@ -1,4 +1,4 @@
-# The Galène video server that calls run on (docs/calls/calls-deployment.md). Not part of Spring's image.
+# The Galène video server that calls run on (open calls-deployment.md for more information). Not part of Spring's image.
 FROM golang:1.24-alpine AS build
 RUN apk add --no-cache git
 RUN git clone --branch galene-1.2.2 --depth 1 https://github.com/jech/galene.git /src

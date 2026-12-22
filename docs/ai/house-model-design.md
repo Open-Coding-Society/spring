@@ -8,7 +8,7 @@ Neither milestone needs a new request field, a new model alias or a change
 to provider order.
 
 This is the design and acceptance plan for the Spring and OCS Intelligence
-teams. The [House architecture guide](ai-house-model-architecture.md) describes
+teams. The [House architecture guide](house-model-architecture.md) describes
 the client as it runs today. A successful cloud fallback keeps a feature working,
 but it does **not** demonstrate that House is ready.
 
@@ -36,7 +36,7 @@ OCS Intelligence, at `ai.opencodingsociety.com`, decides how to serve it.
 **The test of independence:** OCS should be able to replace its models and
 hardware without a Spring release. For models this now holds: OCS changes the
 models on Spring's key, and Spring follows within 10 minutes. Another team should be able to implement
-the same API and [replace House](ai-house-model-architecture.md#replace-ocs-with-your-own-house)
+the same API and [replace House](house-model-architecture.md#replace-ocs-with-your-own-house)
 through configuration, without adding a Java client or a server-specific preset.
 
 ## Milestone 1: grade a submission with House
@@ -53,7 +53,7 @@ not a final gradebook entry.
    asks each listed model before it decides House is down. Paths are
    relative to the API base. Return a complete, non-streaming answer as a string
    in `choices[0].message.content`. For grading, that string contains the
-   [assessment JSON](ai-model-architecture.md#what-grading-hub-expects-from-ocs-intelligence).
+   [assessment JSON](model-architecture.md#what-grading-hub-expects-from-ocs-intelligence).
 2. **Spring admin:** Set `AI_HOUSE_API_KEY` on a test deployment and restart it.
    Check **AI queue > Night grading** for saved settings that override the
    [defaults](../../src/main/resources/application.properties). **Test connection**
@@ -84,7 +84,7 @@ not a final gradebook entry.
 
 Track House acceptance separately from total grading success. Record the task,
 provider, elapsed time and outcome, not credentials, prompts or student work.
-Review failures against the [route diagnostics](ai-model-architecture.md#trace-an-attempt)
+Review failures against the [route diagnostics](model-architecture.md#trace-an-attempt)
 before changing models or timeouts.
 
 ## Milestone 2: conversation
@@ -107,7 +107,7 @@ the service does not need to retain a student's conversation between calls.
 Do not use a successful background grade as a latency test. Today's interactive
 House budget is 15 seconds for grading and 30 seconds for chat, shared by every
 listed model and the JSON-mode retry. A long background timeout cannot extend it. See
-[request budgets](ai-model-architecture.md#where-the-clients-differ).
+[request budgets](model-architecture.md#where-the-clients-differ).
 
 ## How Spring chooses a House model
 
@@ -127,7 +127,7 @@ place. Speed is shown but never changes the order, because OCS's order is the po
 House goes out of service, and system Gemini then system Groq take over, only
 when the connection is refused, the list can't be read because the server is
 down, the list is empty, or every listed model was unavailable, timed out or
-not offered. The rules are in [Which model answers](ai-house-model-architecture.md#which-model-answers).
+not offered. The rules are in [Which model answers](house-model-architecture.md#which-model-answers).
 
 ## Why Spring stopped configuring a primary and backup model
 

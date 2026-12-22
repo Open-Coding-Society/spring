@@ -67,7 +67,7 @@ class AnnouncementServiceTest {
     void editBodyOfAMissingTitleThrowsAsItDidBeforeTheService() {
         when(repository.findByTitle("Missing")).thenReturn(null);
 
-        // The API turns this into a 500; see Known issues in docs/announcement-architecture.md.
+        // The API turns this into a 500; open announcement-architecture.md and read Known issues.
         assertThrows(NullPointerException.class, () -> service.editBody("Missing", "x"));
         verify(repository, never()).save(any());
     }

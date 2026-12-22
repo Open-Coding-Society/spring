@@ -1,7 +1,7 @@
 ### Similarity Scan API Tests
 
-Runs a teacher's similarity scan of one assignment with the VS Code REST Client. See
-docs/lessons/similarity-scan.md. Select the `local` or `deployed` environment; `baseUrl`, `adminUid`
+Runs a teacher's similarity scan of one assignment with the VS Code REST Client. Open
+similarity-scan.md for more information. Select the `local` or `deployed` environment; `baseUrl`, `adminUid`
 and `adminPassword` are the variables `toolchain.http` uses. Also set `assignmentId` (an
 assignment with at least two submissions) and `pagesOrigin` (an origin in the CORS list, such as
 http://127.0.0.1:4500) in the Git-ignored `.vscode/settings.json`. The scan asks the AI through

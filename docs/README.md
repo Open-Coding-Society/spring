@@ -10,11 +10,27 @@ Write a document once: GitHub and Pages show the same text.
 | --- | --- |
 | `docs/<group>/<name>.md` | A reading in the Topics group named after the folder. |
 | `docs/<name>.md` | A reading with no group, listed under "More lessons". |
-| `docs/<group>/README.md` | Not published. If its first line is `# Group name`, that is the group's name (`docs/ai/` is "AI"); without one the folder name is used ("Calls"). |
+| `docs/<group>/README.md` | Not published. If its first line is `# Group name`, that is the group's name (`docs/ai/` is "AI"); without one the folder name is used (`docs/communication/` is "Communication"). |
 | A folder that holds a file named `docs-ignore` | Not published at all. Use it for resources that are not readings, such as SQL scripts and email templates. |
 
 A group folder holds its documents directly, with no folders of Markdown inside it. Folder names use
 lowercase letters, digits, `-` and `_`. File names use letters, digits, `.`, `-` and `_`.
+
+## Refer to a document by file name
+
+Outside `docs/` (code comments, `application.properties`, `.http` files, `AGENTS.md`, the README), name a
+document by its file name and never by its path: "Open `grading-architecture.md` for more information."
+A reader finds it with `find docs -name grading-architecture.md`. Because no path is written down, a
+document can move between group folders without a change anywhere else.
+
+File names are therefore unique across `docs/` (a group's `README.md` is the one exception), and the
+Pages build stops with `file:line: message` when two documents share a name. Name a document for its
+subject and leave out a prefix that only repeats its folder: `ai/model-architecture.md`, not
+`ai/ai-model-architecture.md`. A prefix that tells the reader something stays, such as `calls-deployment.md`
+next to `group-chat-architecture.md` in `communication/`.
+
+Links between documents are the exception. They stay relative paths (`../grading-architecture.md#provider-fallback`),
+because GitHub only follows a relative link.
 
 ## The header
 
@@ -65,5 +81,13 @@ not rebuild Pages.
 
 ## Move or rename a document
 
-Search the repository for the old path (`README.md`, `AGENTS.md`, `api/*.http`, `application.properties`,
-Java comments), update each reference, and run the check above.
+- **Move it to another group, or to a new group:** `git mv` the file into the folder. Nothing outside `docs/`
+  changes, because every reference is a file name. Fix the relative links inside the moved document (the
+  `../` depth follows its folder) and the links in other documents that point to it. Keep its `permalink`,
+  so the published address stays the same. Then run the check above. The Topics group takes the new
+  folder's name the next time Pages builds.
+- **Rename the file:** search the repository for the old file name (`README.md`, `AGENTS.md`, `api/*.http`,
+  `application.properties`, Java comments), update each reference and every relative link to it, and run
+  the check above.
+- **Start a group:** create the folder and move documents into it. Add a `README.md` whose first line is
+  `# Group name` only when the folder name humanized ("Communication") is not the name you want ("AI").

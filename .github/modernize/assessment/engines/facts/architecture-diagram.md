@@ -1,7 +1,7 @@
 # Architecture Diagram
 
 These diagrams show how Spring routes chat, hints, reviews and grading requests.
-For provider order, model changes and the grading response contract, see the [AI model guide](../../../../../docs/ai/ai-model-architecture.md).
+For provider order, model changes and the grading response contract, open `model-architecture.md` (the AI model guide) for more information.
 
 ## Application Architecture
 

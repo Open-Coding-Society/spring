@@ -26,7 +26,7 @@ Chat, hints, reviews, similarity scans, rubrics, grading
 The branches show **who implements each call**, not the order of attempts.
 See the [application and component diagrams][diagrams] for the surrounding services and storage.
 
-- **Understand the service boundary:** [Spring as a client of OCS Intelligence](ai-house-model-architecture.md).
+- **Understand the service boundary:** [Spring as a client of OCS Intelligence](house-model-architecture.md).
 - **Configure a model:** [Add or change a model](#add-or-change-a-model) and [trace an attempt](#trace-an-attempt).
 - **Integrate a feature:** [Compare the clients](#where-the-clients-differ) or [change the order](#change-the-order-for-a-use-case).
 - **OCS Intelligence and Grading HUB:** [Roll out a model](#roll-out-a-new-ocs-model-without-changing-java) and [check a grading response](#what-grading-hub-expects-from-ocs-intelligence).
@@ -35,7 +35,7 @@ See the [application and component diagrams][diagrams] for the surrounding servi
 
 There are two independent orders. The router orders **providers and credentials**.
 Inside the `house` step, the house client asks **the models the server lists for
-its key**, in the server's order ([which model answers](ai-house-model-architecture.md#which-model-answers)).
+its key**, in the server's order ([which model answers](house-model-architecture.md#which-model-answers)).
 Changing the models on the key does not move OCS ahead of a teacher's personal Gemini.
 
 | [Router][router] log mode | When | Attempt order |
@@ -66,7 +66,7 @@ than becoming a background job.
 | Try a different OCS model first for everyone | Ask OCS to put that model first on Spring's key. Spring follows within `ai.house.models-refresh-minutes` (10). No Java or Spring setting change. |
 | Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.SCHOOL][router]. This affects all three modes. |
 | Try school providers first for chat but keep personal keys first for interviews | Pass `Order.SCHOOL_FIRST` with the authenticated requester at the chat call site. Chat currently uses the default order. |
-| Let OCS choose a model based on the task | Spring asks the same listed models, in the same order, for every task today. The [proposed purpose field](ai-house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
+| Let OCS choose a model based on the task | Spring asks the same listed models, in the same order, for every task today. The [proposed purpose field](house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
 
 Do not pass `null` just to prefer OCS for a live user: that removes personal fallback
 and changes the timeout. Server queues stay school-only even when started manually.
@@ -82,7 +82,7 @@ and changes the timeout. Server queues stay school-only even when started manual
 | Model selection | Model is in the generation URL | `model` in the request body | `model` in the request body: each model from `GET /models` in turn |
 | Request | `generateContent`, `contents` and optional `generationConfig` | Chat completions, `messages`, optional JSON mode | Chat completions, `messages`, `stream: false`, optional JSON mode |
 | Answer | Join non-thought text parts of the first candidate | [AiAnswer.chatText][answer] | Same parser as Groq; ignores reasoning and strips `<think>` blocks |
-| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit | Can retry a rejected JSON format without `response_format`, then ask the next listed model on a retryable failure. A failing model is tried last for a while ([which model answers](ai-house-model-architecture.md#which-model-answers)). |
+| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit | Can retry a rejected JSON format without `response_format`, then ask the next listed model on a retryable failure. A failing model is tried last for a while ([which model answers](house-model-architecture.md#which-model-answers)). |
 
 [AiProvider][provider] lists the two cloud providers supported by Profile. It is **not**
 a catalog of all models. `HOUSE` is a separate credential source with its own settings,
@@ -142,7 +142,7 @@ house key from the server environment. See [key management][keys].
 
 ### Add a server or provider
 
-- **Another OpenAI-compatible service instead of OCS:** [configure a custom House](ai-house-model-architecture.md#replace-ocs-with-your-own-house).
+- **Another OpenAI-compatible service instead of OCS:** [configure a custom House](house-model-architecture.md#replace-ocs-with-your-own-house).
   This replaces the endpoint rather than adding a second one. The server-specific localhost presets are deprecated.
 - **Another model on Gemini or Groq:** change the corresponding setting above. Test
   both personal and school calls. A model swap does not need a new router step.
@@ -194,7 +194,7 @@ path=[house:key_missing, system/gemini:http_402(38ms), system/groq:ok(900ms)]
 No work went to OCS, Gemini reported a billing error, and Groq supplied the accepted
 answer. `house:model_unconfigured` instead means no house server is chosen; check for
 a saved **None** and the base URL. `house:server_unreachable`, `house:server_not_responding`
-and `house:no_models_listed` mean the server is [out of service](ai-house-model-architecture.md#when-the-server-is-down)
+and `house:no_models_listed` mean the server is [out of service](house-model-architecture.md#when-the-server-is-down)
 until a background check finds it again.
 
 The `AI route` line reports **one house step**. For the actual model ID, enable
