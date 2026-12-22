@@ -13,7 +13,7 @@ import com.open.spring.mvc.calls.CallPolicySettings.OneAdultOneMinor;
 /**
  * The safety rules for adults and minors in a call, read from CallPolicySettings:
  * a supervised role (a mentor) may be with minors only while a supervisor (a teacher) is
- * connected; a call of one adult and one minor is listed, or waits for a second adult; and a
+ * connected, if supervisedRolesWait is on; a call of one adult and one minor is listed, or waits for a second adult; and a
  * removed person gets no new token. Pure functions, so the same rules decide a join and a pause.
  */
 public final class CallPolicy {
@@ -37,12 +37,13 @@ public final class CallPolicy {
         List<CallParticipant> others = present.stream()
                 .filter(participant -> !participant.identity().equals(joining.identity()))
                 .toList();
-        // A supervised person and a minor are never connected without a supervisor: whichever of
-        // them comes second waits, so neither sees or hears the other before Spring could pause anyone.
+        // With supervisedRolesWait, a supervised person and a minor are never connected without a
+        // supervisor: whichever of them comes second waits, so neither sees or hears the other
+        // before Spring could pause anyone.
         Kind kind = kindOf(settings, joining);
         boolean unsupervisedPair = (kind == Kind.SUPERVISED && has(settings, others, Kind.MINOR))
                 || (kind == Kind.MINOR && has(settings, others, Kind.SUPERVISED));
-        if (unsupervisedPair && !has(settings, others, Kind.SUPERVISOR)) {
+        if (settings.isSupervisedRolesWait() && unsupervisedPair && !has(settings, others, Kind.SUPERVISOR)) {
             return CallDecision.refused(Outcome.WAIT, "WAITING_FOR_SUPERVISOR");
         }
         List<CallParticipant> after = new ArrayList<>(others);
@@ -54,9 +55,10 @@ public final class CallPolicy {
         return new CallDecision(Outcome.ALLOW, null, oneOnOne);
     }
 
-    /** The supervised people to pause now: minors are connected and no supervisor is. */
+    /** The supervised people to pause now: they must wait, minors are connected and no supervisor is. */
     public static Set<String> mustPause(CallPolicySettings settings, Collection<CallParticipant> present) {
-        if (!has(settings, present, Kind.MINOR) || has(settings, present, Kind.SUPERVISOR)) {
+        if (!settings.isSupervisedRolesWait() || !has(settings, present, Kind.MINOR)
+                || has(settings, present, Kind.SUPERVISOR)) {
             return Set.of();
         }
         return present.stream()

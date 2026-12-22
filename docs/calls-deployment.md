@@ -165,15 +165,15 @@ three are needed to turn calls on.
 | `calls.token-ttl-seconds` | `60` | How long a pass works for joining. |
 | `calls.attendance-days` | `30` | Days attendance is kept before it is deleted at night. A call's record in its chat stays. |
 | `calls.policy.supervisor-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who supervises, and may join any call. |
-| `calls.policy.supervised-roles` | `ROLE_MENTOR` | Adults who need a supervisor in the call with students. |
+| `calls.policy.supervised-roles` | `ROLE_MENTOR` | Adults who aren't supervisors. |
+| `calls.policy.supervised-roles-wait` | `false` | `true` makes them wait until a supervisor is in the call with students. |
 | `calls.policy.minor-roles` | `ROLE_STUDENT` | Students. |
 | `calls.policy.moderator-roles` | `ROLE_TEACHER,ROLE_ADMIN` | Who may pause, remove or end. |
 | `calls.policy.supervisor-grace-seconds` | `0` | How long a mentor stays after the last teacher leaves. |
 | `calls.policy.one-adult-one-minor` | `ALLOW_AND_LIST` | `REQUIRE_SECOND_ADULT` makes one adult alone with one student wait. |
 
-A mentor on a capstone team waits until a teacher joins their call. `calls.policy.supervised-roles` is
-the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts as a student. That is
-a choice about students' safety for the school to make, so the default keeps the rule.
+A mentor can meet their team without a teacher in the call. To make mentors wait for one, set
+`calls.policy.supervised-roles-wait=true` and restart Spring.
 
 ## Turning calls off
 
