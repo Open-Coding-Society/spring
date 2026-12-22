@@ -1,4 +1,6 @@
 # Grading Architecture Guide
+How a submission is graded, from the first AI grade through teacher overrides, closing the assignment, reviews and petitions.
+- permalink: /spring/grading-architecture/
 
 ## Overview
 
@@ -227,13 +229,13 @@ in the content don't draw and stay out. Test: `AssignmentAiGradingGameRunnerTest
 ## Provider fallback
 
 `AiGradingRouter` uses the first **valid** answer. The action selects the order.
-See the [AI model architecture guide](ai-model-architecture.md) for the two clients,
+See the [AI model architecture guide](ai/ai-model-architecture.md) for the two clients,
 how to change provider versus model order, and the response Grading HUB expects from OCS Intelligence.
 
 | Request | Provider order |
 | --- | --- |
 | Individual action: submit or revise outside the night window, AI Regrade, Grade now, review evaluation, teacher creating or regenerating a rubric | Requester's Gemini → requester's Groq → OCS Intelligence → system Gemini → system Groq |
-| Pages **Re-run AI grading** (including retry) and [Check similarity](similarity-scan.md) | OCS Intelligence → system Gemini → system Groq → requester's Gemini → requester's Groq |
+| Pages **Re-run AI grading** (including retry) and [Check similarity](lessons/similarity-scan.md) | OCS Intelligence → system Gemini → system Groq → requester's Gemini → requester's Groq |
 | Submit or revise during the night window, when the submitter has a personal key | Submitter's Gemini → submitter's Groq; if both fail, the revision waits for the night run |
 | No personal keys, scheduled work, automatic rubrics, daytime queue, night pass, bulk repair or FRQ batch | OCS Intelligence → system Gemini → system Groq |
 
@@ -259,7 +261,7 @@ waiting on share that task's existing timeout across the model list read, every 
 Batch regrades, similarity scans and background requests wait up to the configured house timeout for each model. Cloud attempts have their own timeouts, so a
 full route can take longer. Every request logs one `AI route` line naming who answered it, or
 that none did, with each step's skip reason or outcome in order (`docker compose logs web | grep 'AI route'`).
-See [provider diagnostics](personal-ai-keys.md#targeted-diagnostics).
+See [provider diagnostics](profile/personal-ai-keys.md#targeted-diagnostics).
 
 ## Night grading
 
@@ -281,7 +283,7 @@ a manual pass starts a new set of attempts. If an assignment rubric cannot be ge
 the night run grades against the current default rubric. `SubmissionAiGrader` and
 `SubmissionGradingService` enforce the usual revision, closure and manual-grade rules.
 
-- `aiconnections/AiHouseModelClient` speaks the OpenAI-compatible API (`{url}/chat/completions`, `{url}/models`) that Ollama, vLLM and llama.cpp serve. It asks each model the server lists for its key, in the server's order, reading the list again on use once it is `ai.house.models-refresh-minutes` (10) old; `aiconnections/AiHouseModelRoster` tries a model that keeps failing last for a while ([which model answers](ai-house-model-architecture.md#which-model-answers)). `aiconnections/AiHouseHttp` sends the requests and sorts failures into `AiHouseFailure` kinds. The client strips Qwen `<think>` blocks, and when the server is down takes it [out of service](ai-house-model-architecture.md#when-the-server-is-down) (`aiconnections/AiHouseHealth`) until a one-token check, run on a widening schedule, finds it again.
+- `aiconnections/AiHouseModelClient` speaks the OpenAI-compatible API (`{url}/chat/completions`, `{url}/models`) that Ollama, vLLM and llama.cpp serve. It asks each model the server lists for its key, in the server's order, reading the list again on use once it is `ai.house.models-refresh-minutes` (10) old; `aiconnections/AiHouseModelRoster` tries a model that keeps failing last for a while ([which model answers](ai/ai-house-model-architecture.md#which-model-answers)). `aiconnections/AiHouseHttp` sends the requests and sorts failures into `AiHouseFailure` kinds. The client strips Qwen `<think>` blocks, and when the server is down takes it [out of service](ai/ai-house-model-architecture.md#when-the-server-is-down) (`aiconnections/AiHouseHealth`) until a one-token check, run on a widening schedule, finds it again.
 - `aiconnections/AiHouseSettingsRepository` reads `ai.house.*` and `assignments.night-grading.*` from [application.properties](../src/main/resources/application.properties). `ai.house.default-preset`, `ai.house.ocs.url` and `ai.house.timeout-seconds` supply the OCS defaults for grading and the preset dropdown. Optional `AI_HOUSE_PRESET`, `AI_HOUSE_URL`, `AI_HOUSE_TIMEOUT_SECONDS` and `NIGHT_GRADING_*` overrides apply before saved `ai_house_settings` rows. There are no model settings: the retired `ai.house.models`, `ai.house.ocs.models` and `AI_HOUSE_MODELS` are ignored with a warning at startup. A URL alone selects a custom server. A saved API key is encrypted with `AI_KEY_ENCRYPTION_KEY` and never returned.
 - The **Night grading** tab on `/mvc/synergy/ai-queue` shows status, the **House models** table and a "Run night pass now" button. Admins can change the preset, URL, key and timeout; teachers see them read-only. **Test connection** lists the models a server offers a key without saving anything, while **Send test prompt** resets House and asks the saved server's models in order. Saved settings, including **None**, take precedence. **Reset to defaults** removes all saved settings, including a saved key.
 

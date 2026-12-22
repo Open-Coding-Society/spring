@@ -1,4 +1,6 @@
 # UI Builder Architecture Guide
+How Spring stores, publishes and approves the page specs that students build in the UI Builder.
+- permalink: /spring/ui-builder-architecture/
 
 ## Overview
 

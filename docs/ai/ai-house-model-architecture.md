@@ -1,4 +1,6 @@
 # Spring as a client of OCS Intelligence
+How Spring calls OCS Intelligence, the shared house AI provider, and which team owns each part of a request.
+- permalink: /spring/ai/house-model-architecture/
 
 **Spring asks for an answer. OCS Intelligence decides how to serve the request.**
 Spring calls the HTTPS API at `ai.opencodingsociety.com`. In Spring's code and
@@ -29,9 +31,9 @@ serving software, or add, remove or reorder the models on Spring's key.
 
 ## What crosses the API
 
-[AiHouseModelClient](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java)
+[AiHouseModelClient](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java)
 uses two paths relative to the configured API base, sent by
-[AiHouseHttp](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHttp.java):
+[AiHouseHttp](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHttp.java):
 
 - `GET /models` lists the models available to Spring's key. Spring asks only the
   listed models, in the listed order. **Test connection** on the admin page reads
@@ -47,7 +49,7 @@ to Gemini, then Groq.
 
 Spring asks the listed models one at a time, in the server's order, until one
 gives an answer the feature accepts.
-[AiHouseModelRoster](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelRoster.java)
+[AiHouseModelRoster](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelRoster.java)
 learns from each result. The last column says whether the result counts toward
 taking House out of service, which happens when every listed model fails in a
 counted way.
@@ -64,7 +66,7 @@ counted way.
 | A waiting user's time ran out | Recorded as too slow; it keeps its place, since it may suit background work | No |
 | Any other failure, which may be the request's own | Recorded; it keeps its place | No |
 
-[AiHouseFailure](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java)
+[AiHouseFailure](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java)
 reads each status together with the error text, because LiteLLM uses one status
 for different problems: a 429 can mean busy or no copy running, and a 400 can
 mean a bad request or a model the key can't use. The texts it looks for are
@@ -113,7 +115,7 @@ model no longer listed is forgotten. See the
 
 ## When the server is down
 
-[AiHouseHealth](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHealth.java)
+[AiHouseHealth](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHealth.java)
 works like a phone that has lost signal. When the server is found down, it is
 taken out of service. Real work skips it (`house:server_unreachable`,
 `house:server_not_responding` or `house:no_models_listed`) and goes to Gemini,
@@ -168,8 +170,8 @@ about the models.
 
 ## What to configure in Spring
 
-With the defaults, set only `AI_HOUSE_API_KEY` in the [Spring environment](../README.md#ai-service-keys)
-and restart or redeploy. [application.properties](../src/main/resources/application.properties)
+With the defaults, set only `AI_HOUSE_API_KEY` in the [Spring environment](../../README.md#ai-service-keys)
+and restart or redeploy. [application.properties](../../src/main/resources/application.properties)
 defines the API base (`ai.house.ocs.url`). Spring names no models: to change
 which models Spring uses, or their order, change the models on Spring's key at
 OCS. Spring follows when it next reads the list; see the

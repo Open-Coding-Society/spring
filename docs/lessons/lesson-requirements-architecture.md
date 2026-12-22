@@ -1,4 +1,6 @@
 # Lesson requirements
+How a teacher asks chosen students to complete any N lessons from a unit, and reads who has met it.
+- permalink: /spring/lessons/requirements-architecture/
 
 A teacher assigns chosen students "complete any N lessons from unit U" and reads who has met it. The
 Pages Grades system shows it in the Requirements section of `/submissions`.
@@ -91,4 +93,4 @@ To choose students, Pages reuses `GET /api/people/search?query=` and `GET /api/g
 
 `./mvnw test -Dtest='LessonRequirement*Test,AssignmentsApiControllerCreatorTest,AssignmentTableInitializerTest,PermissionsPolicyTest'`.
 `LessonRequirementPersistenceTest` runs the queries, the join table and progress on real SQLite.
-HTTP: [api/lessonrequirements.http](../api/lessonrequirements.http).
+HTTP: [api/lessonrequirements.http](../../api/lessonrequirements.http).

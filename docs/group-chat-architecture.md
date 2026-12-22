@@ -1,4 +1,6 @@
 # Group Chat Architecture Guide
+How groups and group chat fit together: every route, where the data lives, and what is known not to work yet.
+- permalink: /spring/group-chat-architecture/
 
 ## Overview
 

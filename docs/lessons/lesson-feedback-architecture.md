@@ -1,4 +1,6 @@
 # Lesson Feedback Architecture Guide
+How Spring stores student ratings of a lesson a student team taught, and holds homework until the feedback is complete.
+- permalink: /spring/lessons/feedback-architecture/
 
 ## Overview
 
@@ -81,4 +83,4 @@ Deploy this before any Pages lesson sets `team_teach: true`: the page saves feed
 ./mvnw test -Dtest='LessonFeedback*Test,AssignmentSubmissionHistoryTest,AssignmentsApiControllerCreatorTest'
 ```
 
-`LessonFeedbackRulesTest` covers the rules, `LessonFeedbackServiceTest` the service over mocked repositories (including `isFeedbackMissing` and who sees the summary), `LessonFeedbackApiRestControllerTest` the status mapping, and `LessonFeedbackTableInitializerTest` the table on a real in-memory SQLite database. `AssignmentSubmissionHistoryTest` covers the refused submission, and `AssignmentsApiControllerCreatorTest` the sync-only `teamTeach`. Try the routes with [api/lessonfeedback.http](../api/lessonfeedback.http).
+`LessonFeedbackRulesTest` covers the rules, `LessonFeedbackServiceTest` the service over mocked repositories (including `isFeedbackMissing` and who sees the summary), `LessonFeedbackApiRestControllerTest` the status mapping, and `LessonFeedbackTableInitializerTest` the table on a real in-memory SQLite database. `AssignmentSubmissionHistoryTest` covers the refused submission, and `AssignmentsApiControllerCreatorTest` the sync-only `teamTeach`. Try the routes with [api/lessonfeedback.http](../../api/lessonfeedback.http).

@@ -1,8 +1,10 @@
 # Similarity scan
+How Spring checks one assignment for copied work by comparing every student's latest submission and asking the AI about the closest pairs.
+- permalink: /spring/lessons/similarity-scan/
 
 A teacher checks one assignment for copied work. Spring compares every student's latest
 submission, keeps the closest pairs, and asks the AI about each pair through the same path as
-grading, `AiGradingRouter` (see [provider fallback](grading-architecture.md#provider-fallback)):
+grading, `AiGradingRouter` (see [provider fallback](../grading-architecture.md#provider-fallback)):
 each pair tries the house model, system Gemini and system Groq before the initiating
 teacher's Gemini and Groq. A school success avoids looking up personal keys. The worker
 never uses the students' keys. A deleted initiator leaves only school providers.
@@ -10,7 +12,7 @@ OCS Intelligence is the default house provider when the server has `AI_HOUSE_API
 Admins can override it on the Night grading tab of `/mvc/synergy/ai-queue`.
 Teachers need no key of their own.
 Pages starts it from the Submissions page's Teacher Dashboard (Lessons tab, Check similarity).
-HTTP walkthrough: [api/similarity.http](../api/similarity.http).
+HTTP walkthrough: [api/similarity.http](../../api/similarity.http).
 
 ## Who may run it
 

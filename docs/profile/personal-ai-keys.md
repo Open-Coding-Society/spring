@@ -1,4 +1,6 @@
 # Personal AI grading keys
+Which AI keys Spring uses for an individual, batch or scheduled request, and the order it tries them.
+- permalink: /spring/profile/personal-ai-keys/
 
 ## Behavior and scope
 
@@ -18,7 +20,7 @@ does Spring look up your keys. This applies per item, including batch retries.
 configured house model (OCS Intelligence), then system Gemini, then system Groq.
 This includes automatic rubric generation and manually started server queues. Individual
 **Grade now** and explicit rubric regeneration are live actions. Users without
-personal keys also start with the house model. See [provider fallback](grading-architecture.md#provider-fallback).
+personal keys also start with the house model. See [provider fallback](../grading-architecture.md#provider-fallback).
 
 Missing options and duplicate keys for the same provider are skipped. Key failures,
 depleted credits (HTTP 402), rate limits, outages, timeouts, model capacity limits and

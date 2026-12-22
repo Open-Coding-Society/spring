@@ -1,4 +1,6 @@
 # Capstone mentoring: deployment note
+The one nullable column this release adds to the person table, and the steps to deploy it safely.
+- permalink: /spring/capstone-mentoring-deploy/
 
 For Dhyan. This release adds one nullable column, `person.capstone_mentoring` (JSON). It adds no tables.
 

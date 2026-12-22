@@ -1,4 +1,6 @@
 # Calls Deployment Guide
+How to set up video calls: the default browser-to-browser mesh needs no setup, and a Galène server is optional for bigger rooms.
+- permalink: /spring/calls/deployment/
 
 By default calls need no setup: `calls.media=mesh` has the browsers send video straight to each
 other, with Spring passing their connection messages over the chat socket (`/ws-chat`, which must

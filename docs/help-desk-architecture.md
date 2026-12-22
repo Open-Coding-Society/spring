@@ -1,4 +1,6 @@
 # Help Desk Architecture Guide
+How peer mentoring for lessons works: requests move from Open to Matched to Resolved, and helpers keep profiles.
+- permalink: /spring/help-desk-architecture/
 
 ## Overview
 

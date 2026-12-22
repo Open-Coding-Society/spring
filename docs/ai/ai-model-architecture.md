@@ -1,6 +1,8 @@
 # AI model architecture
+How Spring chooses between Gemini, Groq and OCS Intelligence for chat, hints, reviews, similarity scans, rubrics and grading.
+- permalink: /spring/ai/model-architecture/
 
-To enable AI services, see [AI service keys in the README](../README.md#ai-service-keys).
+To enable AI services, see [AI service keys in the README](../../README.md#ai-service-keys).
 The same setup powers chat, lesson hints, reviews, similarity scans, rubrics and grading.
 
 **Spring calls Gemini and Groq through [AiProviderClient][cloud] and OCS Intelligence
@@ -216,30 +218,30 @@ When changing order, assert the actual call sequence and which keys were **never
 read, not just the final answer. [Router tests][tests] cover live and system paths,
 an unusable answer from one house model, missing keys, timeouts and refusals.
 
-[diagrams]: ../.github/modernize/assessment/engines/facts/architecture-diagram.md
-[router]: ../src/main/java/com/open/spring/mvc/aiconnections/AiGradingRouter.java
-[cloud]: ../src/main/java/com/open/spring/mvc/aiconnections/AiProviderClient.java
-[house]: ../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java
-[settings]: ../src/main/java/com/open/spring/mvc/aiconnections/AiHouseSettingsRepository.java
-[prompt]: ../src/main/java/com/open/spring/mvc/aiconnections/AiPrompt.java
-[provider]: ../src/main/java/com/open/spring/mvc/aiconnections/AiProvider.java
-[connections]: ../src/main/java/com/open/spring/mvc/aiconnections/AiConnectionService.java
-[failure]: ../src/main/java/com/open/spring/mvc/aiconnections/AiProviderFailure.java
-[answer]: ../src/main/java/com/open/spring/mvc/aiconnections/AiAnswer.java
-[budget]: ../src/main/java/com/open/spring/mvc/aiconnections/GroqOutputBudget.java
-[submission]: ../src/main/java/com/open/spring/mvc/assignments/AssignmentSubmissionAPIController.java
-[grader]: ../src/main/java/com/open/spring/mvc/assignments/SubmissionAiGrader.java
-[grading]: ../src/main/java/com/open/spring/mvc/assignments/AssignmentAiGradingService.java
-[assessment]: ../src/main/java/com/open/spring/mvc/assignments/AiRubricAssessment.java
-[queue]: ../src/main/java/com/open/spring/mvc/assignments/AssignmentAiRegradeService.java
-[night]: ../src/main/java/com/open/spring/mvc/assignments/AssignmentNightGradingService.java
-[rubric]: ../src/main/java/com/open/spring/mvc/assignments/AssignmentRubricService.java
-[similarity]: ../src/main/java/com/open/spring/mvc/assignments/SimilarityAiJudge.java
-[chat]: ../src/main/java/com/open/spring/mvc/toolchain/ToolchainChatService.java
-[hints]: ../src/main/java/com/open/spring/mvc/lessonbuilder/LessonAiApiController.java
-[properties]: ../src/main/resources/application.properties
-[fixtures]: ../src/test/java/com/open/spring/mvc/assignments/SixBandGradingFixtures.java
-[tests]: ../src/test/java/com/open/spring/mvc/aiconnections/AiGradingRouterTest.java
-[keys]: personal-ai-keys.md#settings
-[diagnostics]: personal-ai-keys.md#targeted-diagnostics
-[policy]: grading-architecture.md#provider-fallback
+[diagrams]: ../../.github/modernize/assessment/engines/facts/architecture-diagram.md
+[router]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiGradingRouter.java
+[cloud]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiProviderClient.java
+[house]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java
+[settings]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseSettingsRepository.java
+[prompt]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiPrompt.java
+[provider]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiProvider.java
+[connections]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiConnectionService.java
+[failure]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiProviderFailure.java
+[answer]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiAnswer.java
+[budget]: ../../src/main/java/com/open/spring/mvc/aiconnections/GroqOutputBudget.java
+[submission]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentSubmissionAPIController.java
+[grader]: ../../src/main/java/com/open/spring/mvc/assignments/SubmissionAiGrader.java
+[grading]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentAiGradingService.java
+[assessment]: ../../src/main/java/com/open/spring/mvc/assignments/AiRubricAssessment.java
+[queue]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentAiRegradeService.java
+[night]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentNightGradingService.java
+[rubric]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentRubricService.java
+[similarity]: ../../src/main/java/com/open/spring/mvc/assignments/SimilarityAiJudge.java
+[chat]: ../../src/main/java/com/open/spring/mvc/toolchain/ToolchainChatService.java
+[hints]: ../../src/main/java/com/open/spring/mvc/lessonbuilder/LessonAiApiController.java
+[properties]: ../../src/main/resources/application.properties
+[fixtures]: ../../src/test/java/com/open/spring/mvc/assignments/SixBandGradingFixtures.java
+[tests]: ../../src/test/java/com/open/spring/mvc/aiconnections/AiGradingRouterTest.java
+[keys]: ../profile/personal-ai-keys.md#settings
+[diagnostics]: ../profile/personal-ai-keys.md#targeted-diagnostics
+[policy]: ../grading-architecture.md#provider-fallback

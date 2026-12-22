@@ -1,4 +1,6 @@
 # Direct Message Architecture
+How the private messaging backend is organized, and why direct messages are kept separate from group chat.
+- permalink: /spring/direct-message-architecture/
 
 `mvc/directmessages` is the private messaging backend shared by the Messages page and the
 navbar notification bell. It keeps direct messages separate from group chat because a DM's

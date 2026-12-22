@@ -1,4 +1,6 @@
 # Calls Architecture Guide
+How the Spring side of video calls works: rooms, short-lived passes, who may join, and the safety rules while a call runs.
+- permalink: /spring/calls/architecture/
 
 ## Overview
 

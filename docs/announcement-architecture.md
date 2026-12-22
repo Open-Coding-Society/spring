@@ -1,4 +1,6 @@
 # Announcement Architecture Guide
+How the announcements API is built, as a small complete example of the five standard parts every Spring feature has.
+- permalink: /spring/announcement-architecture/
 
 ## Overview
 

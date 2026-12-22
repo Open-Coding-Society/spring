@@ -52,7 +52,7 @@ import jakarta.annotation.PreDestroy;
  * never holds Spring's shared scheduler thread, which the batch regrade job runs on.
  *
  * What is learned is kept in memory, and a usable answer means only that it passed the caller's
- * checks. Other limitations are listed in docs/ai-house-model-design.md. Failures carry application
+ * checks. Other limitations are listed in docs/ai/ai-house-model-design.md. Failures carry application
  * messages only, never a provider body or key.
  */
 @Service

@@ -1,7 +1,7 @@
 ### Lesson Requirements API Tests
 
 Creates, reads, changes and deletes a lesson requirement with the VS Code REST
-Client. See docs/lesson-requirements-architecture.md.
+Client. See docs/lessons/lesson-requirements-architecture.md.
 
 Select the `local` or `deployed` environment. `baseUrl`, `adminUid`,
 `adminPassword`, `studentUid` and `studentPassword` are the variables
