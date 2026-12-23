@@ -380,6 +380,7 @@ public class MeshRelay implements CallMedia {
                     entry.connections.remove(joining.id);
                 }
             }
+            departed(room, joining); // it may have been counted before it failed, and would stay in the call
             throw new CallException(HttpStatus.SERVICE_UNAVAILABLE, "MEDIA_UNAVAILABLE");
         } finally {
             synchronized (this) {

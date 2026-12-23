@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
@@ -147,14 +149,31 @@ final class CallTestStore {
         when(rooms.findByRoomName(anyString())).thenAnswer(call -> roomRows.values().stream()
                 .filter(room -> room.getRoomName().equals(call.getArgument(0)))
                 .findFirst());
-        when(attendance.save(any(CallAttendanceEntity.class))).thenAnswer(call -> saveAttendance(call.getArgument(0)));
-        when(attendance.saveAll(any())).thenAnswer(call -> {
-            List<CallAttendanceEntity> saved = new ArrayList<>();
-            for (CallAttendanceEntity row : call.<Iterable<CallAttendanceEntity>>getArgument(0)) {
-                saved.add(saveAttendance(row));
+        when(rooms.markLive(anyLong(), any())).thenAnswer(call -> {
+            CallRoomEntity room = roomRows.get(call.<Long>getArgument(0));
+            if (room == null || room.getState() == CallState.LIVE) {
+                return 0;
             }
-            return saved;
+            room.setState(CallState.LIVE);
+            room.setStartedAt(call.getArgument(1));
+            room.setEndedAt(null);
+            return 1;
         });
+        when(rooms.markIdle(anyLong(), any())).thenAnswer(call -> {
+            CallRoomEntity room = roomRows.get(call.<Long>getArgument(0));
+            if (room == null || room.getState() != CallState.LIVE) {
+                return 0;
+            }
+            room.setState(CallState.IDLE);
+            room.setEndedAt(call.getArgument(1));
+            return 1;
+        });
+        when(attendance.save(any(CallAttendanceEntity.class))).thenAnswer(call -> saveAttendance(call.getArgument(0)));
+        when(attendance.close(anyLong(), anyString(), any())).thenAnswer(call -> closeAttendance(
+                row -> row.getCallRoomId().equals(call.getArgument(0)) && row.getIdentity().equals(call.getArgument(1)),
+                call.getArgument(2)));
+        when(attendance.closeAll(anyLong(), any())).thenAnswer(call -> closeAttendance(
+                row -> row.getCallRoomId().equals(call.getArgument(0)), call.getArgument(1)));
         when(attendance.findFirstByCallRoomIdAndIdentityAndLeftAtIsNull(anyLong(), anyString()))
                 .thenAnswer(call -> attendanceRows.stream()
                         .filter(row -> row.getCallRoomId().equals(call.getArgument(0))
@@ -249,6 +268,12 @@ final class CallTestStore {
             attendanceRows.add(row);
         }
         return row;
+    }
+
+    private int closeAttendance(Predicate<CallAttendanceEntity> which, Instant at) {
+        List<CallAttendanceEntity> open = attendanceRows.stream().filter(row -> row.getLeftAt() == null).filter(which).toList();
+        open.forEach(row -> row.setLeftAt(at));
+        return open.size();
     }
 
     // ---- people, groups and conversations ----
