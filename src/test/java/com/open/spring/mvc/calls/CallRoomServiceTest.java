@@ -86,6 +86,36 @@ class CallRoomServiceTest {
     }
 
     @Test
+    void aMentorJoinsTheirTeamsRoom() {
+        Person mentor = store.person(7, "hedy", "ROLE_USER", "ROLE_STUDENT", "ROLE_MENTOR");
+        store.group(80, "Pixel Pirates", ada, niko, mentor);
+
+        assertTrue(service.canJoin(mentor, room(GROUP, "80")));
+    }
+
+    @Test
+    void aMentorCannotJoinARoomWhoseChatTheyCannotUse() {
+        Person mentor = store.person(7, "hedy", "ROLE_USER", "ROLE_STUDENT", "ROLE_MENTOR");
+        store.group(80, "Just the two of us", ada, mentor);
+        store.group(70, "CSA", ada, niko, mentor);
+
+        assertFalse(service.canJoin(mentor, room(GROUP, "80")), "a team of one student");
+        assertFalse(service.canJoin(mentor, room(GROUP, "70")), "a class group");
+        assertFalse(service.canJoin(mentor, room(COURSE, "CSA")), "that class's own room");
+        assertTrue(service.canJoin(ada, room(GROUP, "80")), "the student is still in their group");
+    }
+
+    @Test
+    void aDirectMessageWithAMentorInItHasNoCallForAnyoneButATeacher() {
+        Person mentor = store.person(7, "hedy", "ROLE_USER", "ROLE_STUDENT", "ROLE_MENTOR");
+        store.conversation(35, ada, mentor); // from before direct messages with mentors were turned off
+
+        assertFalse(service.canJoin(mentor, room(DM, "35")));
+        assertFalse(service.canJoin(ada, room(DM, "35")));
+        assertTrue(service.canJoin(teacher, room(DM, "35")));
+    }
+
+    @Test
     void courseRoomNeedsTheCourseClassGroup() {
         assertTrue(service.canJoin(csaStudent, room(COURSE, "CSA")));
         assertFalse(service.canJoin(cspOnly, room(COURSE, "CSA")));

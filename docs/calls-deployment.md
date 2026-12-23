@@ -173,7 +173,8 @@ three are needed to turn calls on.
 | `calls.policy.one-adult-one-minor` | `ALLOW_AND_LIST` | `REQUIRE_SECOND_ADULT` makes one adult alone with one student wait. |
 
 A mentor can meet their team without a teacher in the call. To make mentors wait for one, set
-`calls.policy.supervised-roles-wait=true` and restart Spring.
+`calls.policy.supervised-roles-wait=true` in `application.properties` and rebuild Spring. A mentor
+can only call a group whose chat they may use, and never from a direct message.
 
 ## Turning calls off
 

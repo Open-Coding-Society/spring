@@ -120,6 +120,10 @@ in the call. They still count as an adult: calls label them Mentor, and one alon
 marked for teachers, who can join any call. Leave `ROLE_MENTOR` in `calls.policy.supervised-roles`;
 without it a mentor counts as a student.
 
+Where a mentor may call is the chat's own rule (`MentorRules`, asked by `CallRoomService`): their
+team's group, but no class group, no team of one student and no direct message. Anyone else in a
+direct message with a mentor gets 403 `NOT_A_MEMBER` for its call too; a teacher can still join.
+
 Before it reads who is connected, Spring joins the room itself (`GaleneModerators.ready`, below),
 so the rules read who is really there; if Galène doesn't answer within 5 seconds the answer is
 503 `MEDIA_UNAVAILABLE`.
