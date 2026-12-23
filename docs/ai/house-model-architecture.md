@@ -1,11 +1,13 @@
 # Spring as a client of OCS Intelligence
+How Spring calls OCS Intelligence, the shared house AI provider, and which team owns each part of a request.
+- permalink: /spring/ai/house-model-architecture/
 
 **Spring asks for an answer. OCS Intelligence decides how to serve the request.**
 Spring calls the HTTPS API at `ai.opencodingsociety.com`. In Spring's code and
 logs, `house` is the name for this shared AI provider.
 
 For the joint rollout and acceptance checks, see the
-[House AI design: grading first, conversation next](ai-house-model-design.md).
+[House AI design: grading first, conversation next](house-model-design.md).
 
 ```text
 Spring (client)                         OCS Intelligence (service)
@@ -29,9 +31,9 @@ serving software, or add, remove or reorder the models on Spring's key.
 
 ## What crosses the API
 
-[AiHouseModelClient](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java)
+[AiHouseModelClient](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelClient.java)
 uses two paths relative to the configured API base, sent by
-[AiHouseHttp](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHttp.java):
+[AiHouseHttp](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHttp.java):
 
 - `GET /models` lists the models available to Spring's key. Spring asks only the
   listed models, in the listed order. **Test connection** on the admin page reads
@@ -40,14 +42,14 @@ uses two paths relative to the configured API base, sent by
   from `choices[0].message.content`. **Send test prompt** checks this call.
 
 If no listed model can answer, Spring's
-[provider fallback](ai-model-architecture.md#which-model-runs-first) continues
+[provider fallback](model-architecture.md#which-model-runs-first) continues
 to Gemini, then Groq.
 
 ## Which model answers
 
 Spring asks the listed models one at a time, in the server's order, until one
 gives an answer the feature accepts.
-[AiHouseModelRoster](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelRoster.java)
+[AiHouseModelRoster](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseModelRoster.java)
 learns from each result. The last column says whether the result counts toward
 taking House out of service, which happens when every listed model fails in a
 counted way.
@@ -64,12 +66,12 @@ counted way.
 | A waiting user's time ran out | Recorded as too slow; it keeps its place, since it may suit background work | No |
 | Any other failure, which may be the request's own | Recorded; it keeps its place | No |
 
-[AiHouseFailure](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java)
+[AiHouseFailure](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java)
 reads each status together with the error text, because LiteLLM uses one status
 for different problems: a 429 can mean busy or no copy running, and a 400 can
 mean a bad request or a model the key can't use. The texts it looks for are
 listed in
-[request 7 to OCS](ai-house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api).
+[request 7 to OCS](house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api).
 A status it doesn't classify, such as a plain 400, is an ordinary failure.
 
 - **A refused connection** takes House out at once without asking the other
@@ -109,11 +111,11 @@ shows each listed model in try order, with its answers, average time, failures,
 busy count, last result and how long it stays at the end. What Spring learns is
 kept in memory. It is cleared on restart or when the server URL changes, and a
 model no longer listed is forgotten. See the
-[limitations](ai-house-model-design.md#limitations).
+[limitations](house-model-design.md#limitations).
 
 ## When the server is down
 
-[AiHouseHealth](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHealth.java)
+[AiHouseHealth](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseHealth.java)
 works like a phone that has lost signal. When the server is found down, it is
 taken out of service. Real work skips it (`house:server_unreachable`,
 `house:server_not_responding` or `house:no_models_listed`) and goes to Gemini,
@@ -168,12 +170,12 @@ about the models.
 
 ## What to configure in Spring
 
-With the defaults, set only `AI_HOUSE_API_KEY` in the [Spring environment](../README.md#ai-service-keys)
-and restart or redeploy. [application.properties](../src/main/resources/application.properties)
+With the defaults, set only `AI_HOUSE_API_KEY` in the [Spring environment](../../README.md#ai-service-keys)
+and restart or redeploy. [application.properties](../../src/main/resources/application.properties)
 defines the API base (`ai.house.ocs.url`). Spring names no models: to change
 which models Spring uses, or their order, change the models on Spring's key at
 OCS. Spring follows when it next reads the list; see the
-[model rollout steps](ai-model-architecture.md#roll-out-a-new-ocs-model-without-changing-java).
+[model rollout steps](model-architecture.md#roll-out-a-new-ocs-model-without-changing-java).
 Saved admin settings (preset, URL, key and timeout) take precedence over the
 environment. The retired settings `ai.house.models`, `ai.house.ocs.models` and
 `AI_HOUSE_MODELS` are ignored, and Spring logs a warning at startup if one is set.
@@ -183,7 +185,7 @@ environment. The retired settings `ai.house.models`, `ai.house.ocs.models` and
 Implement the same two paths described above. `GET /models` must list the models
 Spring may use, in the order to try them. Spring reads the OpenAI-style
 `data[].id`, and also Ollama-style `models[].name`. Return the error statuses and
-texts in [request 7 to OCS](ai-house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api)
+texts in [request 7 to OCS](house-model-design.md#request-to-ocs-intelligence-describe-the-models-through-the-api)
 so Spring can tell a missing model from a down server; any other error counts
 as an ordinary failure. Spring does not need a new client or preset for each
 serving technology. On a deployment with no saved overrides, set the URL in
@@ -210,5 +212,5 @@ refer to Spring's machine or container, not to OCS infrastructure or fallbacks.
 ## Proposal: describe the request purpose
 
 Spring does not send purpose metadata today. The
-[proposed request format](ai-house-model-design.md#proposed-evolution-request-a-capability-not-a-specific-model)
+[proposed request format](house-model-design.md#proposed-evolution-request-a-capability-not-a-specific-model)
 separates the purpose of the work from whether someone is waiting for the answer.

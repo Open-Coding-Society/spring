@@ -1,4 +1,6 @@
 # Direct Message Architecture
+How the private messaging backend is organized, and why direct messages are kept separate from group chat.
+- permalink: /spring/direct-message-architecture/
 
 `mvc/directmessages` is the private messaging backend shared by the Messages page and the
 navbar notification bell. It keeps direct messages separate from group chat because a DM's
@@ -69,4 +71,4 @@ Run the package tests with `./mvnw test -Dtest='DirectMessage*Test'`. `DirectMes
 exercises the real JPQL/entity graphs against SQLite with Hibernate-generated tables, and
 `DirectMessageTableInitializerTest` covers the idempotent index step. The socket tests also
 cover the broker path with `DirectMessageTopicBrokerTest` and cookie identity with the
-group chat socket tests listed in `docs/group-chat-architecture.md`.
+group chat socket tests listed in `group-chat-architecture.md`.

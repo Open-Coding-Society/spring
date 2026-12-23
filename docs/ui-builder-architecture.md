@@ -1,4 +1,6 @@
 # UI Builder Architecture Guide
+How Spring stores, publishes and approves the page specs that students build in the UI Builder.
+- permalink: /spring/ui-builder-architecture/
 
 ## Overview
 
@@ -196,7 +198,7 @@ Specs are stored as text written by Jackson (`mediumtext`), never as a JSON colu
 
 ## Known issues
 
-- **Group chat has no membership check in Spring.** `viewerIsMember` only decides whether the viewer shows a chat block; the group chat routes and STOMP topics don't check membership (see [group-chat-architecture.md](group-chat-architecture.md)). The UI Builder adds no new way in, but it doesn't close this gap.
+- **Group chat has no membership check in Spring.** `viewerIsMember` only decides whether the viewer shows a chat block; the group chat routes and STOMP topics don't check membership (see [group-chat-architecture.md](communication/group-chat-architecture.md)). The UI Builder adds no new way in, but it doesn't close this gap.
 - **Editors don't follow the group by themselves.** People who join or leave a group become or stop being editors only when the owner or a teacher refreshes (by design: self-join grants nothing).
 - **Saved API copies are public text.** A published page carries its API block's saved copy, so anything the team's API returned is visible to viewers. The editor hides fields that look private, but Spring only checks the shape and size.
 - **The editing lease is advisory.** Two editors can still both edit; the version check stops one from overwriting the other silently.

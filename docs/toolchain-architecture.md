@@ -1,4 +1,6 @@
 # Toolchain Architecture Guide
+How the CS Pathway backend handles setup evidence, scoring through the five learning levels, and the Station Helper.
+- permalink: /spring/toolchain-architecture/
 
 ## Overview
 

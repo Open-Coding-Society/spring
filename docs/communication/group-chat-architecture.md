@@ -1,4 +1,6 @@
 # Group Chat Architecture Guide
+How groups and group chat fit together: every route, where the data lives, and what is known not to work yet.
+- permalink: /spring/group-chat-architecture/
 
 ## Overview
 
@@ -19,7 +21,7 @@ This guide covers how the parts fit together, every route, where data lives, and
 
 ## The parts, by role
 
-The package follows the five standard parts (see `docs/announcement-architecture.md` for the smallest example), with more than one class in some roles.
+The package follows the five standard parts (see `announcement-architecture.md` for the smallest example), with more than one class in some roles.
 
 | Part | Classes | What they do |
 |---|---|---|
@@ -231,7 +233,7 @@ Both go to `/topic/dm/{id}/status`, never to `/topic/dm/{id}`: a page treats eve
 | GET | `/api/dm/conversations/{id}/read-state` | `[{uid, name, lastReadMessageId, readAt}]` for every other participant; nulls for someone who has read nothing | Participants |
 
 - A `read` frame goes out after the save commits, and only when a read marker moves forward: marking a conversation read, or sending in it. A mentor may still mark a conversation read, so that sends one too.
-- `direct_message_read_state.last_read_at` holds the time. `ModelInit` adds the column at startup to a database made before it (`ddl-auto` is `none`, so Hibernate never would; without it sending, marking read and read-state answer 500), and includes it when it creates the table. `docs/migrations/2026-11-dm-last-read-at.sql` is the same statement, for adding it by hand. Rows saved before then keep null.
+- `direct_message_read_state.last_read_at` holds the time. `ModelInit` adds the column at startup to a database made before it (`ddl-auto` is `none`, so Hibernate never would; without it sending, marking read and read-state answer 500), and includes it when it creates the table. `2026-11-dm-last-read-at.sql` is the same statement, for adding it by hand. Rows saved before then keep null.
 - Tests: `./mvnw test -Dtest='DirectMessage*Test'`.
 
 ## Group chat typing

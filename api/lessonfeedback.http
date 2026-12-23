@@ -1,7 +1,7 @@
 ### Lesson Feedback API Tests
 
 Exercises both feedback steps, the locked ratings and the summary with the
-VS Code REST Client. See docs/lesson-feedback-architecture.md.
+VS Code REST Client. Open feedback-architecture.md for more information.
 
 Select the `local` or `deployed` environment. `baseUrl`, `adminUid`,
 `adminPassword`, `studentUid` and `studentPassword` are the variables

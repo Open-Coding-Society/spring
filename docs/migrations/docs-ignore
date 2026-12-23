@@ -1,0 +1,2 @@
+This folder holds SQL migration scripts, not readings, so the Pages build skips it. Only the name of this
+file matters. See ../README.md.

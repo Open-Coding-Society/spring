@@ -2,7 +2,7 @@
 
 This file exercises every route of the announcement API under:
 `/api/announcements`: create, read (all, newest first, by author, by tags),
-edit and delete. See docs/announcement-architecture.md for how the API is
+edit and delete. Open announcement-architecture.md for how the API is
 built and what each route returns.
 
 Install the **REST Client** extension in VS Code and select the `local` or

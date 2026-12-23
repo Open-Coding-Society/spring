@@ -1,4 +1,6 @@
 # Calendar Architecture Guide
+How the calendar backend stores events, appointments and breaks, and how the calendar page, Slack and sprint dates use it.
+- permalink: /spring/calendar-architecture/
 
 ## Overview
 

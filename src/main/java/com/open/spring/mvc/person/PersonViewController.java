@@ -772,7 +772,7 @@ public class PersonViewController {
 
         // Flask's copy of this password is synced by the frontend calling Flask's own
         // /api/reset-password directly with this same resetToken -- not by Spring pushing
-        // it there (see docs/forgot-password-pipeline.md, "Architecture: no backend-to-backend
+        // it there (open forgot-password-pipeline.md and read "Architecture: no backend-to-backend
         // sync"). Flask verifies the token's HMAC locally (shared RESET_TOKEN_SECRET, no
         // network call back to Spring) and owns that write.
 

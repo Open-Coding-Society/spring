@@ -1,4 +1,6 @@
 # Personal GitHub Gist tokens
+How Spring stores each user's GitHub token, encrypted, so new Gists are created with that user's own credential.
+- permalink: /spring/profile/personal-gist-tokens/
 
 Users connect a GitHub token through Profile Settings. Spring encrypts it using
 AES-256-GCM with fresh random nonces and authenticated person IDs. New Gists use

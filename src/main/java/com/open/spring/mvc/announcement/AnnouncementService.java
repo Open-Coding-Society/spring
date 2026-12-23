@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
  *
  * The REST controller translates HTTP into calls on this service, and this service is the
  * only class that uses AnnouncementJpaRepository. Edit and delete find an announcement by
- * its title; a missing title fails the same way it did before the service existed (see
- * docs/announcement-architecture.md, Known issues).
+ * its title; a missing title fails the same way it did before the service existed (open
+ * announcement-architecture.md and read Known issues).
  */
 @Service
 public class AnnouncementService {

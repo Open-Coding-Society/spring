@@ -1,4 +1,6 @@
 # House AI design: grading first, conversation next
+The design and acceptance plan for proving that OCS Intelligence can grade a submission through Spring, then hold a useful conversation.
+- permalink: /spring/ai/house-model-design/
 
 **First prove that OCS Intelligence can grade a submission through Spring.
 Then prove it can hold a useful conversation.** Both use the existing API.
@@ -6,7 +8,7 @@ Neither milestone needs a new request field, a new model alias or a change
 to provider order.
 
 This is the design and acceptance plan for the Spring and OCS Intelligence
-teams. The [House architecture guide](ai-house-model-architecture.md) describes
+teams. The [House architecture guide](house-model-architecture.md) describes
 the client as it runs today. A successful cloud fallback keeps a feature working,
 but it does **not** demonstrate that House is ready.
 
@@ -34,7 +36,7 @@ OCS Intelligence, at `ai.opencodingsociety.com`, decides how to serve it.
 **The test of independence:** OCS should be able to replace its models and
 hardware without a Spring release. For models this now holds: OCS changes the
 models on Spring's key, and Spring follows within 10 minutes. Another team should be able to implement
-the same API and [replace House](ai-house-model-architecture.md#replace-ocs-with-your-own-house)
+the same API and [replace House](house-model-architecture.md#replace-ocs-with-your-own-house)
 through configuration, without adding a Java client or a server-specific preset.
 
 ## Milestone 1: grade a submission with House
@@ -51,10 +53,10 @@ not a final gradebook entry.
    asks each listed model before it decides House is down. Paths are
    relative to the API base. Return a complete, non-streaming answer as a string
    in `choices[0].message.content`. For grading, that string contains the
-   [assessment JSON](ai-model-architecture.md#what-grading-hub-expects-from-ocs-intelligence).
+   [assessment JSON](model-architecture.md#what-grading-hub-expects-from-ocs-intelligence).
 2. **Spring admin:** Set `AI_HOUSE_API_KEY` on a test deployment and restart it.
    Check **AI queue > Night grading** for saved settings that override the
-   [defaults](../src/main/resources/application.properties). **Test connection**
+   [defaults](../../src/main/resources/application.properties). **Test connection**
    only reads the model list. **Send test prompt** asks the listed models in order
    and names the one that answered. The **House models** table then shows each
    model's result. These establish connectivity and generation, not
@@ -74,7 +76,7 @@ not a final gradebook entry.
 
 | Check | Expected result |
 | --- | --- |
-| Weighted submission with a deliberately missing requirement | House accounts for every component once. Spring checks `0 <= earned <= attempted <= 1`, applies its weights and enforces the [six-band policy](grading-architecture.md#ai-scoring-policy). A teacher compares the rationale and next step with the evidence. |
+| Weighted submission with a deliberately missing requirement | House accounts for every component once. Spring checks `0 <= earned <= attempted <= 1`, applies its weights and enforces the [six-band policy](../grading-architecture.md#ai-scoring-policy). A teacher compares the rationale and next step with the evidence. |
 | Same work through the background queue | The route reports `mode=system` and `served by=house`. No personal keys are used. Check the recorded revision and outcome, not just queue completion. |
 | A manual override, a newer revision or a closed assignment | The override remains effective; a stale or closed submission receives no new grade from the old request. |
 | Malformed or truncated assessment, or an unavailable endpoint | In an isolated test, verify the invalid answer is never recorded. An eligible fallback can supply one valid result. If none succeeds, the submission stays saved. |
@@ -82,7 +84,7 @@ not a final gradebook entry.
 
 Track House acceptance separately from total grading success. Record the task,
 provider, elapsed time and outcome, not credentials, prompts or student work.
-Review failures against the [route diagnostics](ai-model-architecture.md#trace-an-attempt)
+Review failures against the [route diagnostics](model-architecture.md#trace-an-attempt)
 before changing models or timeouts.
 
 ## Milestone 2: conversation
@@ -92,10 +94,10 @@ recent turns and the current question. House returns conversational text, not
 assessment JSON. Spring remains responsible for the context and teaching rules;
 the service does not need to retain a student's conversation between calls.
 
-1. Run **Station Helper chat** in [cspathway.http](../api/cspathway.http) with
+1. Run **Station Helper chat** in [cspathway.http](../../api/cspathway.http) with
    a test account without personal keys. Ask a follow-up that depends on the
    first answer and include the previous turns in `history`.
-2. Try the [GameBuilder Build Helper](../api/gamebuilder.http). Check that the
+2. Try the [GameBuilder Build Helper](../../api/gamebuilder.http). Check that the
    reply explains the supplied error and gives a useful next step without
    writing the student's whole solution.
 3. Require `task=chat` and `result=served by=house` for each successful House
@@ -105,7 +107,7 @@ the service does not need to retain a student's conversation between calls.
 Do not use a successful background grade as a latency test. Today's interactive
 House budget is 15 seconds for grading and 30 seconds for chat, shared by every
 listed model and the JSON-mode retry. A long background timeout cannot extend it. See
-[request budgets](ai-model-architecture.md#where-the-clients-differ).
+[request budgets](model-architecture.md#where-the-clients-differ).
 
 ## How Spring chooses a House model
 
@@ -125,7 +127,7 @@ place. Speed is shown but never changes the order, because OCS's order is the po
 House goes out of service, and system Gemini then system Groq take over, only
 when the connection is refused, the list can't be read because the server is
 down, the list is empty, or every listed model was unavailable, timed out or
-not offered. The rules are in [Which model answers](ai-house-model-architecture.md#which-model-answers).
+not offered. The rules are in [Which model answers](house-model-architecture.md#which-model-answers).
 
 ## Why Spring stopped configuring a primary and backup model
 
@@ -142,7 +144,7 @@ last two rows were found while building model discovery.
 | An invalid name went through the general error rules. LiteLLM's text matched none of their limit words, so it became a rejected request and the JSON-mode retry ran. | Two requests for each invalid name. | The model-name check comes first, so an invalid name costs one request. |
 | **Test connection** only listed models. | It passed while the listed models couldn't answer. | **Send test prompt** asks the listed models in order and names the one that answered. The **House models** table shows each model's last result. |
 | The listed models differ widely in speed and answer quality. | A fixed pair can't follow that, and Spring can't judge quality beyond "it passed the feature's checks". | Spring records and shows each model's answers, failures and average time. Only OCS sets the order, by scoping the key. |
-| LiteLLM reuses statuses. 408 means it stopped waiting. 500 is its own error or "can't connect to the model". 429 is busy or "no deployments available". 403 is a refused key or a content-policy refusal. | Reading the status alone would take House out for a busy model, or keep it in when nothing can answer. | [AiHouseFailure](../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java) reads the status together with the error text. A text it doesn't recognize is an ordinary failure, so House is never taken out by mistake. |
+| LiteLLM reuses statuses. 408 means it stopped waiting. 500 is its own error or "can't connect to the model". 429 is busy or "no deployments available". 403 is a refused key or a content-policy refusal. | Reading the status alone would take House out for a busy model, or keep it in when nothing can answer. | [AiHouseFailure](../../src/main/java/com/open/spring/mvc/aiconnections/AiHouseFailure.java) reads the status together with the error text. A text it doesn't recognize is an ordinary failure, so House is never taken out by mistake. |
 | Discovery adds a request that can fail: the list read. | A failed list read is not the prompt's fault and must not stop the route. | A failed read keeps the last list until the next refresh. With no list it fails as an ordinary failure, and the router moves on. A refused connection, a 502 or 503, or a gateway timeout on the list takes House out. |
 | A content-policy refusal and a refused key can both arrive as 403. | A refusal must stop the route, as it does for Gemini and Groq. A refused key is House's own problem. | A content-policy refusal stops the route. A refused key fails House alone and leaves it in service, because only an admin can fix the key. |
 

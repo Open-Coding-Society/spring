@@ -10,7 +10,7 @@ fail() { echo "galene: $1" >&2; exit 1; }
 GALENE_ALLOW_ORIGIN="${GALENE_ALLOW_ORIGIN:-https://pages.opencodingsociety.com}"
 
 # These go into JSON, so refuse anything that isn't plainly a key or an address.
-case "$GALENE_KEY" in *[!A-Za-z0-9_-]*) fail "GALENE_KEY must be base64url (docs/calls-deployment.md, step 2)" ;; esac
+case "$GALENE_KEY" in *[!A-Za-z0-9_-]*) fail "GALENE_KEY must be base64url (open calls-deployment.md, step 2, for more information)" ;; esac
 [ "${#GALENE_KEY}" -ge 43 ] || fail "GALENE_KEY is too short: it must be 32 random bytes in base64url"
 for url in "$GALENE_URL" "$GALENE_ALLOW_ORIGIN"; do
     case "$url" in *[!A-Za-z0-9:/._-]*) fail "not a plain URL: $url" ;; esac

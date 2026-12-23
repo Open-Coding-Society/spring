@@ -1,4 +1,6 @@
 # Forgot Password Pipeline
+How a password reset works across pages, spring and flask: the primary verified path, the reset-ticket escape hatch, the legacy paths and the security mechanisms.
+- permalink: /spring/forgot-password-pipeline/
 
 How password reset works across `pages`, `spring`, and `flask` — the three independently-versioned pieces of the same full-stack app. Current as of 2026-08-20.
 

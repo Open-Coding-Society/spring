@@ -9,7 +9,7 @@ import com.open.spring.mvc.person.Person;
 
 /**
  * "Who is typing" for a group chat, sent over REST so the name comes from the signed-in account rather than
- * from whatever a socket client claims (see the known issue about typingStart in docs/group-chat-architecture.md).
+ * from whatever a socket client claims (open group-chat-architecture.md for the known issue about typingStart).
  * The frames are the typingStartServer and typingStopServer ones the socket path already sends, on
  * /topic/group/{id}, so every page that follows the group hears them the same way.
  *
