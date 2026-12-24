@@ -257,13 +257,42 @@ class CallConnectionServiceTest {
         joined("c-t", mort);
         joined("c-a", ada);
         joined("c-g", grace);
-        when(store.attendance.findFirstByCallRoomIdAndIdentityAndLeftAtIsNull(anyLong(), anyString()))
+        when(store.attendance.close(anyLong(), anyString(), any()))
                 .thenThrow(new CannotAcquireLockException("database is locked"));
 
         left("c-t", mort);
 
         assertFalse(present(mort));
         verify(store.galene).kick(roomName, grace.identity(), "WAITING_FOR_SUPERVISOR");
+    }
+
+    @Test
+    void aJoinThatCantTurnTheRoomLiveStillCountsAndTheNextOneStartsTheCall() {
+        when(store.rooms.markLive(anyLong(), any()))
+                .thenThrow(new CannotAcquireLockException("database is locked"))
+                .thenReturn(1);
+        CallParticipant ada = passFor("ada", "ROLE_STUDENT");
+        CallParticipant mort = passFor("mort", "ROLE_TEACHER");
+
+        joined("c1", ada);
+        assertTrue(present(ada));
+        verify(store.galene, atLeastOnce()).publish(eq(roomName), any());
+        assertEquals(CallState.IDLE, room.getState());
+
+        joined("c2", mort);
+        assertEquals(CallState.LIVE, room.getState());
+    }
+
+    @Test
+    void aCallEndsEvenWhenItsAttendanceCantBeWritten() {
+        CallParticipant ada = passFor("ada", "ROLE_STUDENT");
+        joined("c1", ada);
+        when(store.attendance.closeAll(anyLong(), any())).thenThrow(new CannotAcquireLockException("database is locked"));
+
+        left("c1", ada);
+        store.scheduler.advance(CallConnectionService.FINISH_AFTER);
+
+        assertEquals(CallState.IDLE, room.getState());
     }
 
     @Test

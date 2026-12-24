@@ -3,7 +3,6 @@ package com.open.spring.mvc.calls;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -45,17 +44,11 @@ public class CallAttendanceService {
 
     /** Called when this person's last connection to the room has left. */
     public void left(CallRoomEntity room, String identity) {
-        attendance.findFirstByCallRoomIdAndIdentityAndLeftAtIsNull(room.getId(), identity).ifPresent(row -> {
-            row.setLeftAt(Instant.now());
-            attendance.save(row);
-        });
+        attendance.close(room.getId(), identity, Instant.now());
     }
 
     public void roomFinished(CallRoomEntity room) {
-        Instant now = Instant.now();
-        List<CallAttendanceEntity> open = attendance.findByCallRoomIdAndLeftAtIsNull(room.getId());
-        open.forEach(row -> row.setLeftAt(now));
-        attendance.saveAll(open);
+        attendance.closeAll(room.getId(), Instant.now());
     }
 
     private static Set<String> rolesIn(String roles) {

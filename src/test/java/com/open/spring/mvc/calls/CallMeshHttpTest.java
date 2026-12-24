@@ -3,6 +3,9 @@ package com.open.spring.mvc.calls;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -197,6 +200,23 @@ class CallMeshHttpTest {
     }
 
     // ---- joining ----
+
+    @Test
+    void aJoinThatFailsPartwayIsRefusedAndLeavesNobodyBehind() throws Exception {
+        String pass = token(ada);
+        doThrow(new IllegalStateException("broken")).doNothing()
+                .when(store.messaging).convertAndSend(anyString(), any(Object.class));
+
+        mesh("join", ada, "{\"token\":\"" + pass + "\"}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.reason").value("MEDIA_UNAVAILABLE"));
+        store.scheduler.runDue();
+
+        assertEquals(List.of(), store.presence.present(room()));
+        assertEquals(0, store.mesh.peopleIn(room()));
+        join(ada);
+        assertEquals(1, store.presence.present(room()).size());
+    }
 
     @Test
     void joiningPutsThePersonInTheCallAndTellsThoseAlreadyThere() throws Exception {

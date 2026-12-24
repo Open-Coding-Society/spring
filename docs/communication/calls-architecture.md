@@ -178,11 +178,15 @@ connection (one browser tab) that joins or leaves, by its client id and the pass
 - When Spring catches up after its connection dropped, a connection id Galène now lists under
   someone else counts as one person leaving and another arriving, so the newcomer is checked too.
 - Attendance is a record, not part of the rules: when a row can't be written, Spring logs it and
-  the rules and the room's people still hear about the change. What else that join saved, such as
-  the room turning `LIVE`, rolls back with it, and the next join saves it. A catch-up whose saving
-  rolls back this way still counts, since Spring knows who is in the room. When it can't read the
+  the rules and the room's people still hear about the change, so nobody is refused for it. A room
+  that can't be saved as `LIVE` is the same, and the next join saves it. When Spring can't read the
   row that says who someone is after a restart, that person is sent out with `REJOIN` to ask for a
   pass.
+- A join or leave is not one transaction: each row is saved on its own, by a statement that writes
+  without reading first (an insert, or an `UPDATE` such as `CallRoomJpaRepository.markLive`). SQLite
+  lets one transaction write at a time. A write that comes first waits for its turn, up to 3 seconds;
+  after a read it fails at once with `SQLITE_BUSY`, and in one transaction with the rest it took the
+  whole join with it. `save()` of a row that exists reads it first, so don't use it here.
 
 A send-out is Galène's `kick`, whose message is Spring's reason (`REJOIN`, `REMOVED`, `PAUSED`,
 `WAITING_FOR_SUPERVISOR`, `ENDED`); the page reads it to know where to go.
@@ -357,6 +361,8 @@ On SQLite, Hibernate reports a unique-key failure as `JpaSystemException`; on My
 - `CallRoomTableInitializerTest`, `CallAttendanceTableInitializerTest`, `CallAttendanceServiceTest`:
   the tables and the nightly clean-up.
 - `CallPersistenceTest`: the entities through JPA on a SQLite file, against the initializers' tables.
+- `CallDatabaseLockTest`: mesh joins, leaves, a catch-up and the end of a call on a SQLite file while
+  someone else is writing to it, and a class joining and leaving at the same instant.
 - `CallExceptionHandlerSliceTest`: the error advice in an MVC test slice (`@WebMvcTest`), which builds
   every controller advice but none of the calls beans; with no `CallsProperties` it answers as if
   calls were off.

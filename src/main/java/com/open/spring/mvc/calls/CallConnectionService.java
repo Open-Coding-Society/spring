@@ -11,7 +11,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * What a change in a call's room means, as what carries its video (CallMedia: GaleneModerators or MeshRelay) hears
@@ -22,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
  * someone removed, paused, or whom the rules would make wait is sent out with that reason, so a
  * pass reused after things changed gets nobody in. A call ends a short while after its last person
  * leaves, so reloading the page doesn't end it. Rooms Spring didn't make are ignored. Attendance is a
- * record, not part of the rules: when it can't be written, the room carries on. A room display
- * (CallTokenService.displayFor) only watches: it is never counted, recorded, listed or checked, so
- * a classroom TV signed in as a teacher never stands in for the teacher.
+ * record, not part of the rules: when it can't be written, the room carries on. So a join or leave
+ * is not one transaction: a write that failed in it would fail the whole join, and on SQLite a
+ * transaction that reads first can't wait for someone else's write. Each change is saved on its own.
+ * A room display (CallTokenService.displayFor) only watches: it is never counted, recorded,
+ * listed or checked, so a classroom TV signed in as a teacher never stands in for the teacher.
  */
 @Service
 public class CallConnectionService implements GaleneEvents {
@@ -70,7 +71,6 @@ public class CallConnectionService implements GaleneEvents {
      * arrives. A connection id Galène now gives to someone else counts as one leaving and one arriving.
      */
     @Override
-    @Transactional
     public void synced(String roomName, Map<String, String> connections) {
         Optional<CallRoomEntity> found = rooms.findByRoomName(roomName);
         if (found.isEmpty()) {
@@ -100,7 +100,6 @@ public class CallConnectionService implements GaleneEvents {
     }
 
     @Override
-    @Transactional
     public void joined(String roomName, String connection, String identity) {
         rooms.findByRoomName(roomName).ifPresent(room -> {
             if (arrive(room, connection, identity)) {
@@ -110,7 +109,6 @@ public class CallConnectionService implements GaleneEvents {
     }
 
     @Override
-    @Transactional
     public void left(String roomName, String connection, String identity) {
         rooms.findByRoomName(roomName).ifPresent(room -> {
             if (depart(room, connection, identity)) {
@@ -120,7 +118,6 @@ public class CallConnectionService implements GaleneEvents {
     }
 
     /** A moderator ended the call: its people, holds and attendance end with it. */
-    @Transactional
     public void finished(CallRoomEntity room) {
         presence.clear(room.getRoomName());
         endCall(room);
@@ -130,11 +127,11 @@ public class CallConnectionService implements GaleneEvents {
     private void endCall(CallRoomEntity room) {
         String roomName = room.getRoomName();
         supervisor.forget(roomName);
-        attendance.roomFinished(room);
-        if (room.getState() == CallState.LIVE) {
+        record("Attendance for", roomName, () -> attendance.roomFinished(room));
+        Instant now = Instant.now();
+        if (room.getState() == CallState.LIVE && rooms.markIdle(room.getId(), now) == 1) {
             room.setState(CallState.IDLE);
-            room.setEndedAt(Instant.now());
-            rooms.save(room);
+            room.setEndedAt(now);
             events.ended(room);
             records.ended(room);
         }
@@ -170,15 +167,20 @@ public class CallConnectionService implements GaleneEvents {
         }
         presence.joined(roomName, connection, who);
         CallParticipant joining = who;
-        record(() -> attendance.joined(room, joining), roomName);
+        record("Attendance for", roomName, () -> attendance.joined(room, joining));
         if (room.getState() != CallState.LIVE) {
-            room.setState(CallState.LIVE);
-            room.setStartedAt(Instant.now());
-            room.setEndedAt(null);
-            rooms.save(room);
-            records.started(room, joining);
+            record("The start of", roomName, () -> start(room, joining)); // if it can't be, the next join starts it
         }
         return true;
+    }
+
+    // Turns the room LIVE; of two people joining at once, one starts the call.
+    private void start(CallRoomEntity room, CallParticipant starter) {
+        boolean started = rooms.markLive(room.getId(), Instant.now()) == 1;
+        room.setState(CallState.LIVE);
+        if (started) {
+            records.started(room, starter);
+        }
     }
 
     // Who an open attendance row says this is. When it can't be read, nobody: they are sent out to ask for a pass.
@@ -191,12 +193,12 @@ public class CallConnectionService implements GaleneEvents {
         }
     }
 
-    // Writes attendance; a failure is logged, and the rules and the room's people still hear about the change.
-    private static void record(Runnable write, String roomName) {
+    // Saves one thing; a failure is logged, and the rules and the room's people still hear about the change.
+    private static void record(String what, String roomName, Runnable write) {
         try {
             write.run();
         } catch (RuntimeException e) {
-            logger.error("Attendance for call room {} could not be recorded", roomName, e);
+            logger.error("{} call room {} could not be recorded", what, roomName, e);
         }
     }
 
@@ -219,7 +221,7 @@ public class CallConnectionService implements GaleneEvents {
             return false;
         }
         if (!presence.isPresent(roomName, identity)) {
-            record(() -> attendance.left(room, identity), roomName);
+            record("Attendance for", roomName, () -> attendance.left(room, identity));
         }
         return true;
     }

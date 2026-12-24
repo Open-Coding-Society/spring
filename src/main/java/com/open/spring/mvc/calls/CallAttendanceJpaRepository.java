@@ -24,6 +24,22 @@ public interface CallAttendanceJpaRepository extends JpaRepository<CallAttendanc
      */
     List<CallAttendanceEntity> findByCallRoomIdAndLeftAtGreaterThanEqualOrderByJoinedAtAsc(Long callRoomId, Instant since);
 
+    /**
+     * Closes this person's open row in a room. One UPDATE, so on SQLite it waits for someone else's
+     * write; reading the row and then saving it would fail at once with SQLITE_BUSY.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE CallAttendanceEntity a SET a.leftAt = :at"
+            + " WHERE a.callRoomId = :callRoomId AND a.identity = :identity AND a.leftAt IS NULL")
+    int close(@Param("callRoomId") Long callRoomId, @Param("identity") String identity, @Param("at") Instant at);
+
+    /** Closes every open row in a room, in one UPDATE as close does. */
+    @Modifying
+    @Transactional
+    @Query("UPDATE CallAttendanceEntity a SET a.leftAt = :at WHERE a.callRoomId = :callRoomId AND a.leftAt IS NULL")
+    int closeAll(@Param("callRoomId") Long callRoomId, @Param("at") Instant at);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM CallAttendanceEntity a WHERE a.joinedAt < :cutoff")
