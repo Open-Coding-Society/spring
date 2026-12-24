@@ -107,9 +107,9 @@ request. The roles come from `calls.policy.*`. Every account starts with `ROLE_S
 person counts as the first of these their roles match: a supervisor (`ROLE_TEACHER`,
 `ROLE_ADMIN`), a supervised role (`ROLE_MENTOR`), then a minor (`ROLE_STUDENT`).
 
-- A supervised person and a minor are never connected without a supervisor. Whichever of them asks
-  second while no supervisor is connected gets 403 `WAITING_FOR_SUPERVISOR`, and the page waits and
-  tries again, so neither can see or hear the other.
+- With `calls.policy.supervised-roles-wait=true`, a supervised person and a minor are never connected
+  without a supervisor. Whichever of them asks second while no supervisor is connected gets 403
+  `WAITING_FOR_SUPERVISOR`, and the page waits and tries again, so neither can see or hear the other.
 - One adult alone with one minor: `ALLOW_AND_LIST` (the default) allows it and marks the call;
   `REQUIRE_SECOND_ADULT` makes whoever would start it wait (403 `WAITING_FOR_SECOND_ADULT`). That
   setting applies when someone joins: if the second adult later leaves, the call goes on. With it,
@@ -117,10 +117,14 @@ person counts as the first of these their roles match: a supervisor (`ROLE_TEACH
 - A person a moderator removed gets no new pass for that call (403 `REMOVED`), and one a moderator
   paused gets none until resumed (403 `PAUSED`).
 
-A mentor on a capstone team still waits until a teacher is in the call. `calls.policy.supervised-roles`
-is the one setting that changes that: without `ROLE_MENTOR` in it, a mentor counts by their
-`ROLE_STUDENT`, like a student, for every rule (the rules no longer see them as an adult, and calls
-stop labelling them Mentor). That choice is the teacher's, and needs no code.
+`calls.policy.supervised-roles-wait` ships as `false`, so a mentor meets their team without a teacher
+in the call. They still count as an adult: calls label them Mentor, and one alone with one student is
+marked for teachers, who can join any call. Leave `ROLE_MENTOR` in `calls.policy.supervised-roles`;
+without it a mentor counts as a student.
+
+Where a mentor may call is the chat's own rule (`MentorRules`, asked by `CallRoomService`): their
+team's group, but no class group, no team of one student and no direct message. Anyone else in a
+direct message with a mentor gets 403 `NOT_A_MEMBER` for its call too; a teacher can still join.
 
 Before it reads who is connected, Spring joins the room itself (`GaleneModerators.ready`, below),
 so the rules read who is really there; if Galène doesn't answer within 5 seconds the answer is
@@ -190,8 +194,8 @@ out as the room's group data, which only an operator can set, so a page reads na
 Spring and never from what another browser says about itself.
 
 `CallSupervisor` then checks the rules on its own thread, and it sends its kicks outside its lock,
-so a slow socket never holds up a pass request. When minors are connected and no supervisor is (the
-last teacher left), supervised people are sent to the lobby with `WAITING_FOR_SUPERVISOR`, at once,
+so a slow socket never holds up a pass request. With `supervised-roles-wait` on, when minors are
+connected and no supervisor is (the last teacher left), supervised people are sent to the lobby with `WAITING_FOR_SUPERVISOR`, at once,
 or after `calls.policy.supervisor-grace-seconds` when that is above 0; their page waits and comes
 back when a supervisor is there. A kick Spring couldn't send is tried again 5 seconds later.
 

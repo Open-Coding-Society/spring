@@ -13,13 +13,16 @@ import com.open.spring.mvc.directmessages.DirectMessageConversationJpaRepository
 import com.open.spring.mvc.directmessages.DirectMessageService;
 import com.open.spring.mvc.groups.CourseGroupProperties;
 import com.open.spring.mvc.groups.GroupsJpaRepository;
+import com.open.spring.mvc.groups.MentorAccess;
+import com.open.spring.mvc.groups.MentorRules;
 import com.open.spring.mvc.person.Person;
 
 /**
  * Who may be in a call room, and the one room of each group, DM conversation and course. Membership
  * is read from the group, the DM or the course's class group, so any rule those already have (who
- * may join a group, say) applies to its calls with no calls code. Supervisors, the roles in
- * calls.policy.supervisor-roles, may join any room.
+ * may join a group, say) applies to its calls with no calls code. What a mentor may not chat in
+ * (MentorRules: direct messages, class groups, a team of one student) they may not call in either.
+ * Supervisors, the roles in calls.policy.supervisor-roles, may join any room.
  *
  * The methods are transactional because open-in-view is off and a DM's participants load lazily.
  */
@@ -36,10 +39,12 @@ public class CallRoomService {
     private final CourseGroupProperties courses;
     private final CallsProperties properties;
     private final CallPolicySettings policy;
+    private final MentorAccess mentors;
 
     public CallRoomService(CallRoomJpaRepository rooms, GroupsJpaRepository groups,
             DirectMessageConversationJpaRepository conversations, DirectMessageService directMessages,
-            CourseGroupProperties courses, CallsProperties properties, CallPolicySettings policy) {
+            CourseGroupProperties courses, CallsProperties properties, CallPolicySettings policy,
+            MentorAccess mentors) {
         this.rooms = rooms;
         this.groups = groups;
         this.conversations = conversations;
@@ -47,6 +52,7 @@ public class CallRoomService {
         this.courses = courses;
         this.properties = properties;
         this.policy = policy;
+        this.mentors = mentors;
     }
 
     /** A group's or course's room is named after it; a DM's page names the conversation itself. */
@@ -61,7 +67,8 @@ public class CallRoomService {
         return switch (room.getContextType()) {
             case GROUP -> inGroup(person, Long.parseLong(room.getContextKey()));
             case DM -> conversations.findById(Long.parseLong(room.getContextKey()))
-                    .map(conversation -> directMessages.isParticipant(conversation, person))
+                    .map(conversation -> directMessages.isParticipant(conversation, person)
+                            && MentorRules.shareDirectMessages(conversation.getParticipants()).isEmpty())
                     .orElse(false);
             case COURSE -> groups.findByName(room.getContextKey())
                     .map(classGroup -> inGroup(person, classGroup.getId()))
@@ -104,9 +111,11 @@ public class CallRoomService {
         return policy.getSupervisorRoles().stream().anyMatch(person::hasRole);
     }
 
+    // A mentor may call a group only where they may use its chat.
     private boolean inGroup(Person person, long groupId) {
         return groups.findGroupsByPersonId(person.getId()).stream()
-                .anyMatch(group -> Long.valueOf(groupId).equals(group.getId()));
+                .anyMatch(group -> Long.valueOf(groupId).equals(group.getId()))
+                && !mentors.refusesGroup(person, groupId);
     }
 
     // No purpose means the first one listed in calls.purposes.

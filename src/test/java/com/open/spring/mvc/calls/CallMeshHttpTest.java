@@ -395,6 +395,21 @@ class CallMeshHttpTest {
     }
 
     @Test
+    void aMentorMeetsTheirTeamWithNoTeacherWhenMentorsDoNotWait() throws Exception {
+        store.policy.setSupervisedRolesWait(false);
+        join(ada);
+        Page mentorPage = join(mentor);
+        Page teacherPage = join(teacher);
+
+        mesh("leave", teacher, connectionBody(teacherPage)).andExpect(status().isNoContent());
+        store.scheduler.runDue();
+
+        for (JsonNode frame : framesTo(mentorPage)) {
+            assertFalse(frame.has("reason"), "a mentor stays when the teacher leaves: " + frame);
+        }
+    }
+
+    @Test
     void aMentorLeftWithStudentsGoesBackToWaitForATeacher() throws Exception {
         Page teacherPage = join(teacher);
         join(ada);

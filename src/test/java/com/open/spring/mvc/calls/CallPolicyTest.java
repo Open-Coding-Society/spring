@@ -13,7 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The safety rules, with the settings application.properties ships. */
+/** The safety rules, with the roles application.properties ships and supervised roles waiting unless a test says not. */
 class CallPolicyTest {
 
     private static CallParticipant person(String uid, String... roles) {
@@ -97,6 +97,25 @@ class CallPolicyTest {
         settings.setSupervisedRoles(List.of("ROLE_X"));
 
         assertEquals(ALLOW, decide(List.of(S1), M).outcome());
+    }
+
+    // ---- supervised roles that don't wait: calls.policy.supervised-roles-wait=false ----
+
+    @Test
+    void aMentorMeetsTheirTeamWithNoTeacher() {
+        settings.setSupervisedRolesWait(false);
+
+        assertEquals(new CallDecision(ALLOW, null, false), decide(List.of(S1, S2), M));
+        assertEquals(new CallDecision(ALLOW, null, false), decide(List.of(M, S1), S2));
+        assertEquals(Set.of(), CallPolicy.mustPause(settings, List.of(S1, S2, M)));
+    }
+
+    @Test
+    void aMentorWhoDoesNotWaitStillCountsAsAnAdult() {
+        settings.setSupervisedRolesWait(false);
+
+        assertTrue(decide(List.of(S1), M).listed(), "teachers still see a mentor alone with one student");
+        assertEquals(List.of("ROLE_MENTOR", "ROLE_STUDENT"), CallPolicy.namedRoles(settings, M.roles()));
     }
 
     // ---- one adult and one minor ----

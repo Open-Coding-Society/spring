@@ -20,8 +20,11 @@ public class CallPolicySettings {
     /** Roles that may join any room to watch over it. */
     private List<String> supervisorRoles = new ArrayList<>();
 
-    /** Roles that may be in a call with minors only while a supervisor is connected. */
+    /** Adults who aren't supervisors, such as mentors. supervisedRolesWait says if they need one. */
     private List<String> supervisedRoles = new ArrayList<>();
+
+    /** Whether those people may be in a call with minors only while a supervisor is connected. */
+    private boolean supervisedRolesWait = true;
 
     /** Roles counted as minors, since OCS keeps no ages. */
     private List<String> minorRoles = new ArrayList<>();

@@ -27,10 +27,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.open.spring.mvc.directmessages.DirectMessageConversation;
 import com.open.spring.mvc.directmessages.DirectMessageConversationJpaRepository;
 import com.open.spring.mvc.directmessages.DirectMessageService;
+import com.open.spring.mvc.groups.ClassGroupMembershipService;
 import com.open.spring.mvc.groups.CourseGroupProperties;
 import com.open.spring.mvc.groups.GroupChatRealtimeService;
 import com.open.spring.mvc.groups.Groups;
 import com.open.spring.mvc.groups.GroupsJpaRepository;
+import com.open.spring.mvc.groups.MentorAccess;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 
@@ -127,6 +129,9 @@ final class CallTestStore {
         when(groups.findGroupsByPersonId(anyLong())).thenAnswer(call -> groupRows.values().stream()
                 .filter(group -> groupMemberIds.get(group.getId()).contains(call.<Long>getArgument(0)))
                 .toList());
+        when(groups.findMembersOf(anyLong())).thenAnswer(call -> peopleByUid.values().stream()
+                .filter(person -> groupMemberIds.get(call.<Long>getArgument(0)).contains(person.getId()))
+                .toList());
         when(conversations.findById(anyLong()))
                 .thenAnswer(call -> Optional.ofNullable(conversationRows.get(call.<Long>getArgument(0))));
         // DirectMessageService's own rule: a participant is in the conversation's list, compared by id.
@@ -190,7 +195,8 @@ final class CallTestStore {
                     Duration.ofMillis(50));
             media = galene;
         }
-        service = new CallRoomService(rooms, groups, conversations, directMessages, courses, properties, policy);
+        service = new CallRoomService(rooms, groups, conversations, directMessages, courses, properties, policy,
+                new MentorAccess(groups, new ClassGroupMembershipService(groups, people, courses)));
         supervisor = new CallSupervisor(presence, policy, media, scheduler, scheduler.clock);
         directory = new CallDirectory(presence, supervisor, media, people, policy);
         attendanceService = new CallAttendanceService(attendance, properties);
