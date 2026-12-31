@@ -28,11 +28,13 @@ import com.open.spring.mvc.uibuilder.UiBuilderAiService.Reason;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Refusal;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Started;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.State;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Writers;
 
-/** The HTTP contract of /api/ui-builder/ai/answers; the rules are in UiBuilderAiServiceTest. */
+/** The HTTP contract of /api/ui-builder/ai; the rules are in UiBuilderAiServiceTest. */
 class UiBuilderAiHttpTest {
     private static final String ORIGIN = "http://localhost:4500";
-    private static final String PATH = "/api/ui-builder/ai/answers";
+    private static final String AI = "/api/ui-builder/ai";
+    private static final String PATH = AI + "/answers";
     private static final String BODY = "{\"kind\":\"page\",\"instructions\":\"i\",\"text\":\"t\"}";
 
     private final UiBuilderAiService ai = mock(UiBuilderAiService.class);
@@ -49,6 +51,14 @@ class UiBuilderAiHttpTest {
 
     private static MockHttpServletRequestBuilder fromPages(MockHttpServletRequestBuilder request) {
         return request.header("Origin", ORIGIN).header("X-Origin", "client").contentType(MediaType.APPLICATION_JSON);
+    }
+
+    @Test
+    void saysWhatCanWriteAPageForThem() throws Exception {
+        when(ai.writers(any())).thenReturn(new Writers(false, true));
+        mvc.perform(fromPages(get(AI)).principal(hop)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.ownKey").value(false)).andExpect(jsonPath("$.house").value(true));
     }
 
     @Test
@@ -91,6 +101,8 @@ class UiBuilderAiHttpTest {
     @Test
     void onlyASignedInPersonOnAnOcsPageMayAsk() throws Exception {
         mvc.perform(fromPages(post(PATH)).content(BODY)).andExpect(status().isUnauthorized());
+        mvc.perform(fromPages(get(AI))).andExpect(status().isUnauthorized());
+        mvc.perform(get(AI).principal(hop)).andExpect(status().isForbidden());
         mvc.perform(post(PATH).principal(hop).contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isForbidden());
         mvc.perform(get(PATH + "/a1").principal(hop)).andExpect(status().isForbidden());
         verifyNoInteractions(ai);

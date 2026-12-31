@@ -41,7 +41,7 @@ Changing the models on the key does not move OCS ahead of a teacher's personal G
 | [Router][router] log mode | When | Attempt order |
 | --- | --- | --- |
 | `live` | Individual actions | Personal Gemini → personal Groq → House → system Gemini → system Groq |
-| `house_last` | Build with AI in the UI Builder | Personal Gemini → personal Groq → system Gemini → system Groq → House |
+| `personal_then_house` | Build with AI in the UI Builder | Personal Gemini → personal Groq → House |
 | `school_first` | Pages batch regrades and similarity scans | House → system Gemini → system Groq → personal Gemini → personal Groq |
 | `personal_only` | A submit during the night window, only when the submitter has a personal key | Personal Gemini → personal Groq; a failure queues the revision for the night run |
 | `system` | Queues and scheduled work, no requester | House → system Gemini → system Groq |
@@ -54,7 +54,7 @@ than becoming a background job.
 | --- | --- |
 | Toolchain or GameBuilder chat | Both helpers use [ToolchainChatService][chat] and `generateForCurrentUser` on the signed-in request thread. |
 | Lesson hints | [LessonAiApiController][hints] passes the person asking for help, personal keys first. |
-| **Build with AI** in the UI Builder | [UiBuilderAiService][uibuilder] passes the student with `Order.HOUSE_LAST`. A whole page is a long answer that the house model needs minutes for, and the student is waiting. It keeps the interactive timeout for the house step. |
+| **Build with AI** in the UI Builder | [UiBuilderAiService][uibuilder] passes the student with `Order.PERSONAL_THEN_HOUSE`: their own key or House, never the school's Gemini and Groq keys, which somebody pays for. A whole page is a long answer, so its prompt gives House eight minutes (`houseTimeout`) and a personal key 60 seconds. |
 | **Check similarity** or **Re-run AI grading** | [SimilarityAiJudge][similarity] and the [submission controller][submission] select `Order.SCHOOL_FIRST` for each pair or batch item. They retain the authenticated initiator for fallback, not the students whose work is being checked. |
 | Teacher uses **AI Regrade** during an interview | [Submission controller][submission] passes the authenticated teacher to `grade`. Never look up the student's key on the teacher's behalf. |
 | Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it grades right away only when that user has a personal key (`personal_only`); without one, or when those keys fail, it queues the revision for the night run. |
@@ -98,7 +98,8 @@ and JSON with a schema 60. Gemini receives the schema; Groq and OCS get JSON mod
 Each cloud request has its own timeout. In `live` mode, house attempts share **one** task deadline,
 including the list read, the format retry and every listed model. `school_first` and `system`
 house calls wait up to `ai.house.timeout-seconds` (900) for each model, so batch regrades and
-similarity scans are not cut to 15 seconds. In a live request, a slow first model can leave no
+similarity scans are not cut to 15 seconds. A prompt can give House a longer deadline than
+the cloud with `houseTimeout`, as Build with AI does. In a live request, a slow first model can leave no
 time for the next.
 
 ## Add or change a model

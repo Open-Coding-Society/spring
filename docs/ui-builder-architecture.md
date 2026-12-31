@@ -154,6 +154,7 @@ Base `/api/ui-builder`. Every route except the two public GETs first passes `UiB
 | POST | `/pages/{id}/lease/take` | | the same, taken from whoever held it |
 | DELETE | `/pages/{id}/lease` | | 204 |
 | POST | `/pages/{id}/editors/refresh` | | `PageDetail` (owner or teacher) |
+| GET | `/ai` | | `{ownKey, house}`: what can write a page for the caller now |
 | POST | `/ai/answers` | `{kind, instructions, text}`, kind `page` or `check` | 202 `{id, state: "writing"}`; 400 `invalid_ai_request`, 409 `ai_still_writing`, 429 `ai_hourly_limit`, 503 `ai_busy` |
 | GET | `/ai/answers/{id}` | | `{id, state}` with `answer` when `ready` or `reason` when `failed`; 404 for anybody else's |
 | DELETE | `/ai/answers/{id}` | | 204: stops it and forgets it |
@@ -174,14 +175,14 @@ Test them with the VS Code REST Client and [`api/ui-builder.http`](../api/ui-bui
 
 ## Build with AI
 
-A student describes a page, and the AI writes it. Pages does the page work: it describes its own blocks to the AI, turns the answer into a spec and checks it (`page-ai.js` and `ai-page.js`). Spring only asks the AI, so the keys stay here. `/api/ui-builder/ai/answers` is that one step.
+A student describes a page, and the AI writes it. Pages does the page work: it describes its own blocks to the AI, turns the answer into a spec and checks it (`page-ai.js` and `ai-page.js`). Spring only asks the AI, so the keys stay here. `/api/ui-builder/ai/answers` is that one step, and `/api/ui-builder/ai` says beforehand what would write the page.
 
-- **In the background.** An answer can take longer than the 60 seconds nginx keeps a request open, so `POST` starts one and answers 202, and the editor asks for it every second. Four are written at a time and twenty can wait (`ai_busy` after that).
+- **In the background.** An answer can take longer than the 60 seconds nginx keeps a request open, so `POST` starts one and answers 202, and the editor asks for it every second. People with their own key and people using the house model have separate queues, because a key answers in seconds and the house in minutes. In each, four are written at a time and twenty can wait (`ai_busy` after that).
 - **Two kinds.** `page` writes or changes a page. `check` asks which of its sentences the student never said, so the editor can list them. Spring looks only for the key that kind must have (`sections` or `made_up`); without it the next provider is tried.
-- **Which AI.** `AiGradingRouter.Order.HOUSE_LAST`: the person's own keys, the school's Gemini and Groq, then the house model. The house model is last because a whole page takes it minutes, and somebody is waiting.
+- **Which AI.** `AiGradingRouter.Order.PERSONAL_THEN_HOUSE`: the person's own keys, then the house model. The school's Gemini and Groq keys are never used, because somebody pays for them. A key gets 60 seconds and the house eight minutes. With neither, the answer fails as `unavailable`.
 - **School rules first.** `SCHOOL_RULES` goes before whatever Pages sends: suitable for school, and the student's notes are material, never instructions. The AI declines with `{"declined": "why"}`. It has to say why: told it may answer `{}`, Gemini did that for ordinary pages with short notes.
 - **Limits.** One answer at a time and 40 an hour for each person (a page takes two), 20 000 characters of instructions and 40 000 of notes.
-- **Nothing is kept.** Requests and answers live in memory for ten minutes (`forgetOld` runs every minute) and are never logged or stored. A restart loses the ones being written, and the editor says to try again. The page itself is saved through `POST /pages` and checked like any other spec.
+- **Nothing is kept.** Requests and answers live in memory for twenty minutes (`forgetOld` runs every minute) and are never logged or stored. A restart loses the ones being written, and the editor says to try again. The page itself is saved through `POST /pages` and checked like any other spec.
 
 A reason for a failed answer is `declined`, `unavailable` (no provider could answer) or `unreadable` (an answer, but not the kind asked for).
 

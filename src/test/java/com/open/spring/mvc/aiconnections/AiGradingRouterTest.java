@@ -91,18 +91,25 @@ class AiGradingRouterTest {
         order.verify(connections).credential(42, AiProvider.groq);
         order.verify(client).generate(AiProvider.groq, "personal-groq", GRADE);
     }
-    /** Build with AI: somebody waits for a whole page, which the house model writes too slowly. */
-    @Test void houseLastTriesPersonalThenSystemThenHouse() {
+    /** Build with AI: the house gets the time a whole page takes it, and the school's keys are never used. */
+    @Test void personalThenHouseNeverReachesTheSystemKeys() {
         when(school.generate(any(), eq(true), any())).thenReturn("result");
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
-        AiPrompt page = AiPrompt.json("a page");
-        assertEquals("result", router.generate(page, requester, AiGradingRouter.Order.HOUSE_LAST, text -> text));
+        AiPrompt page = new AiPrompt(AiPrompt.Kind.JSON, "a page", 0, "", List.of(), Map.of(),
+                Duration.ofSeconds(60), 0.3, Duration.ofMinutes(8));
+        assertEquals("result", router.generate(page, requester, AiGradingRouter.Order.PERSONAL_THEN_HOUSE, text -> text));
         var order = inOrder(client, school);
         order.verify(client).generate(AiProvider.gemini, "personal-gemini", page);
         order.verify(client).generate(AiProvider.groq, "personal-groq", page);
-        order.verify(client).generate(AiProvider.gemini, "system-gemini", page);
-        order.verify(client).generate(AiProvider.groq, "system-groq", page);
-        order.verify(school).generate(eq(page), eq(true), any());
+        order.verify(school).generate(argThat(asked -> asked.timeout().equals(Duration.ofMinutes(8))
+                && asked.text().equals("a page")), eq(true), any());
+
+        when(school.isAvailable()).thenReturn(false);
+        assertFalse(router.houseAvailable());
+        assertThrows(AiProviderFailure.class,
+                () -> router.generate(page, requester, AiGradingRouter.Order.PERSONAL_THEN_HOUSE, text -> text));
+        verify(client, never()).generate(any(), eq("system-gemini"), any());
+        verify(client, never()).generate(any(), eq("system-groq"), any());
     }
     @Test void personalOnlyNeverReachesTheHouseOrSystemKeys() {
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));

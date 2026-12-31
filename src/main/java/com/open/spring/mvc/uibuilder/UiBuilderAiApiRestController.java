@@ -20,17 +20,18 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Answer;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Refusal;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Started;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Writers;
 import com.open.spring.mvc.uibuilder.UiBuilderPageService.Caller;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Build with AI under /api/ui-builder/ai/answers: POST starts an answer, GET says whether it is
- * ready, DELETE stops it. The rules are in UiBuilderAiService; an answer is its owner's alone, and
- * anybody else gets 404.
+ * Build with AI under /api/ui-builder/ai: GET says what can write a page for the caller. Under
+ * /answers, POST starts an answer, GET says whether it is ready, DELETE stops it. The rules are in
+ * UiBuilderAiService; an answer is its owner's alone, and anybody else gets 404.
  */
 @RestController
-@RequestMapping("/api/ui-builder/ai/answers")
+@RequestMapping("/api/ui-builder/ai")
 @PreAuthorize("isAuthenticated()")
 public class UiBuilderAiApiRestController {
 
@@ -59,7 +60,12 @@ public class UiBuilderAiApiRestController {
         this.guard = guard;
     }
 
-    @PostMapping
+    @GetMapping
+    public ResponseEntity<Writers> writers(Authentication authentication, HttpServletRequest request) {
+        return respond(HttpStatus.OK, ai.writers(signedIn(authentication, request)));
+    }
+
+    @PostMapping("/answers")
     public ResponseEntity<AnswerView> ask(@RequestBody AskRequest body, Authentication authentication, HttpServletRequest request) {
         Caller caller = signedIn(authentication, request);
         Started started = ai.start(caller, body.kind(), body.instructions(), body.text());
@@ -69,13 +75,13 @@ public class UiBuilderAiApiRestController {
         return respond(HttpStatus.ACCEPTED, AnswerView.of(started.answer()));
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/answers/{id}")
     public ResponseEntity<AnswerView> answer(@PathVariable String id, Authentication authentication, HttpServletRequest request) {
         Caller caller = signedIn(authentication, request);
         return respond(HttpStatus.OK, AnswerView.of(ai.find(caller, id).orElseThrow(UiBuilderAiApiRestController::notFound)));
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/answers/{id}")
     public ResponseEntity<Void> cancel(@PathVariable String id, Authentication authentication, HttpServletRequest request) {
         if (!ai.cancel(signedIn(authentication, request), id)) {
             throw notFound();

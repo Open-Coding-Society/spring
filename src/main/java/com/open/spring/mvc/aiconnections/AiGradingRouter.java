@@ -38,14 +38,10 @@ public class AiGradingRouter {
             new Step(Source.SYSTEM, AiProvider.gemini),
             new Step(Source.SYSTEM, AiProvider.groq));
 
-    /** The school's keys before its own model, for a long answer that somebody is waiting on. */
-    private static final List<Step> SCHOOL_KEYS_THEN_HOUSE = Stream.of(SCHOOL.subList(1, SCHOOL.size()), SCHOOL.subList(0, 1))
-            .flatMap(List::stream).toList();
-
     public enum Order {
         PERSONAL_FIRST("live", PERSONAL, SCHOOL),
-        /** A whole page (UI Builder): the house model writes too slowly for somebody who is waiting. */
-        HOUSE_LAST("house_last", PERSONAL, SCHOOL_KEYS_THEN_HOUSE),
+        /** A whole page (UI Builder): the person's own key or the house, never a key the school pays for. */
+        PERSONAL_THEN_HOUSE("personal_then_house", PERSONAL, SCHOOL.subList(0, 1)),
         SCHOOL_FIRST("school_first", SCHOOL, PERSONAL),
         /** A submit during the night window: the house is busy with the night run, which grades any failure. */
         PERSONAL_ONLY("personal_only", PERSONAL, List.of());
@@ -79,6 +75,11 @@ public class AiGradingRouter {
     public AiGradingRouter(AiConnectionService connections, AiProviderClient client,
             String systemGeminiKey, String systemGroqKey) {
         this(connections, client, null, systemGeminiKey, systemGroqKey);
+    }
+
+    /** True when a house model is set up and in service. Sends nothing. */
+    public boolean houseAvailable() {
+        return house != null && house.isAvailable();
     }
 
     /** Synchronous requests only. Neither a target UID nor a submitted profile selects the keys. */
@@ -128,7 +129,7 @@ public class AiGradingRouter {
                     + (provider == null ? "" : " provider=" + provider);
             Supplier<T> request;
             if (step.source() == Source.HOUSE) {
-                if (house == null || !house.isAvailable()) {
+                if (!houseAvailable()) {
                     AiHouseHealth.Trouble trouble = house == null ? null : house.trouble();
                     String reason = house != null && house.keyMissing() ? "key_missing"
                             : trouble != null ? trouble.reason() : "model_unconfigured";
@@ -136,10 +137,10 @@ public class AiGradingRouter {
                     logger.debug("AI provider skipped {} {} reason={}", context, target, reason);
                     continue;
                 }
-                // Only a single task someone is waiting on gets the short budget; batches and scans
-                // give the house model its configured timeout.
-                boolean interactive = requester != null && (order == Order.PERSONAL_FIRST || order == Order.HOUSE_LAST);
-                request = () -> house.generate(prompt, interactive, reply -> readAnswer.apply(reply.text()));
+                // Only a single task someone is waiting on gets the prompt's own budget; batches and
+                // scans give the house model its configured timeout.
+                boolean interactive = requester != null && (order == Order.PERSONAL_FIRST || order == Order.PERSONAL_THEN_HOUSE);
+                request = () -> house.generate(prompt.forHouse(), interactive, reply -> readAnswer.apply(reply.text()));
             } else {
                 boolean configured = client.isConfigured(provider);
                 String key = configured ? credential(step, requesterId) : null;

@@ -38,6 +38,9 @@ import jakarta.annotation.PreDestroy;
  * Build with AI: asks the AI for a page on a background thread, because an answer can take longer
  * than the 60 seconds nginx keeps a request open. The editor starts one, then asks how it is going.
  *
+ * <p>The person's own key writes it, or the house model does. The school's Gemini and Groq keys are
+ * never used: somebody pays for them, and a page is a long answer that students ask for often.
+ *
  * <p>Pages sends the instructions (its own data file describes the blocks, so Spring keeps no second
  * copy) and the student's notes; both are capped, and SCHOOL_RULES always goes first. The answer is
  * handed back as text: Pages reads it as untrusted input and the page is checked again when it is
@@ -76,6 +79,9 @@ public class UiBuilderAiService {
     /** One request as its owner sees it. answer is set when READY, reason when FAILED. */
     public record Answer(String id, State state, String answer, Reason reason) {}
 
+    /** What can write a page for somebody: a key they saved in their Profile, the house model, both or neither. */
+    public record Writers(boolean ownKey, boolean house) {}
+
     public enum Refusal { INVALID, STILL_WRITING, HOURLY_LIMIT, BUSY }
 
     /** The started request, or why it wasn't started. */
@@ -85,9 +91,12 @@ public class UiBuilderAiService {
     static final int MAX_TEXT = 40_000;
     /** A page takes two requests: the page, and the check of what it says. */
     static final int PER_HOUR = 40;
-    static final Duration KEPT = Duration.ofMinutes(10);
+    /** Longer than one answer can take: a turn in the queue, both of the person's keys and the house. */
+    static final Duration KEPT = Duration.ofMinutes(20);
     private static final Duration HOUR = Duration.ofHours(1);
     private static final Duration PROVIDER_TIMEOUT = Duration.ofSeconds(60);
+    /** The house model writes a whole page slowly, so it gets minutes. Running out of them is not held against it. */
+    private static final Duration HOUSE_TIMEOUT = Duration.ofMinutes(8);
     private static final int WRITERS = 4;
     private static final int WAITING = 20;
 
@@ -107,38 +116,53 @@ public class UiBuilderAiService {
         private final String id = UUID.randomUUID().toString();
         private final long personId;
         private final Instant startedAt;
+        private final ExecutorService queue;
         private Answer view = new Answer(id, State.WRITING, null, null);
         private Future<?> work;
 
-        private Job(long personId, Instant startedAt) {
+        private Job(long personId, Instant startedAt, ExecutorService queue) {
             this.personId = personId;
             this.startedAt = startedAt;
+            this.queue = queue;
         }
     }
 
     private final AiGradingRouter router;
     private final PersonJpaRepository people;
     private final Clock clock;
-    private final ExecutorService writers;
+    // A person's own key answers in seconds and the house in minutes, so nobody with a key waits behind the house.
+    private final ExecutorService ownKeyQueue;
+    private final ExecutorService houseQueue;
     // In memory on purpose: one Spring runs, and an answer is only wanted by the open editor.
     private final Map<String, Job> jobs = new HashMap<>();
     private final Map<Long, Deque<Instant>> recent = new HashMap<>();
 
     @Autowired
     public UiBuilderAiService(AiGradingRouter router, PersonJpaRepository people) {
-        this(router, people, Clock.systemUTC(), new ThreadPoolExecutor(WRITERS, WRITERS, 0, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(WAITING), runnable -> {
-                    Thread thread = new Thread(runnable, "ui-builder-ai");
-                    thread.setDaemon(true);
-                    return thread;
-                }));
+        this(router, people, Clock.systemUTC(), queue("ui-builder-ai-own-key"), queue("ui-builder-ai-house"));
     }
 
-    UiBuilderAiService(AiGradingRouter router, PersonJpaRepository people, Clock clock, ExecutorService writers) {
+    UiBuilderAiService(AiGradingRouter router, PersonJpaRepository people, Clock clock, ExecutorService ownKeyQueue,
+            ExecutorService houseQueue) {
         this.router = router;
         this.people = people;
         this.clock = clock;
-        this.writers = writers;
+        this.ownKeyQueue = ownKeyQueue;
+        this.houseQueue = houseQueue;
+    }
+
+    private static ExecutorService queue(String name) {
+        return new ThreadPoolExecutor(WRITERS, WRITERS, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(WAITING), runnable -> {
+            Thread thread = new Thread(runnable, name);
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /** What would write a page for the caller now, so the editor can say how long it takes. */
+    public Writers writers(Caller caller) {
+        Person person = people.findById(caller.personId()).orElse(null);
+        return new Writers(router.hasPersonalCredential(person), router.houseAvailable());
     }
 
     /** Starts one answer. A person has one at a time, and PER_HOUR of them an hour. */
@@ -156,12 +180,12 @@ public class UiBuilderAiService {
         if (times.size() >= PER_HOUR) {
             return new Started(null, Refusal.HOURLY_LIMIT);
         }
-        Job job = new Job(caller.personId(), now);
+        Job job = new Job(caller.personId(), now, writers(caller).ownKey() ? ownKeyQueue : houseQueue);
         AiPrompt prompt = new AiPrompt(AiPrompt.Kind.JSON, text.strip(), 0, SCHOOL_RULES + instructions.strip(),
-                List.of(), Map.of(), PROVIDER_TIMEOUT, 0.3);
+                List.of(), Map.of(), PROVIDER_TIMEOUT, 0.3, HOUSE_TIMEOUT);
         jobs.put(job.id, job);
         try {
-            job.work = writers.submit(() -> write(job, kind, prompt));
+            job.work = job.queue.submit(() -> write(job, kind, prompt));
         } catch (RejectedExecutionException full) {
             jobs.remove(job.id);
             return new Started(null, Refusal.BUSY);
@@ -203,14 +227,15 @@ public class UiBuilderAiService {
     private void stop(Job job) {
         job.work.cancel(true);
         // A cancelled task keeps its place in the queue until a writer reaches it, and there are only WAITING.
-        if (writers instanceof ThreadPoolExecutor pool) {
+        if (job.queue instanceof ThreadPoolExecutor pool) {
             pool.purge();
         }
     }
 
     @PreDestroy
     void shutDown() {
-        writers.shutdownNow();
+        ownKeyQueue.shutdownNow();
+        houseQueue.shutdownNow();
     }
 
     private void write(Job job, Kind kind, AiPrompt prompt) {
@@ -218,8 +243,9 @@ public class UiBuilderAiService {
         MDC.put("aiSubmissionId", "ui-builder-" + kind.name().toLowerCase(Locale.ROOT) + ":" + job.personId);
         Answer view;
         try {
-            Person person = people.findById(job.personId).orElse(null);
-            String answer = router.generate(prompt, person, AiGradingRouter.Order.HOUSE_LAST, reply -> read(kind, reply));
+            // Never null: without a requester the router would use the school's keys.
+            Person person = people.findById(job.personId).orElseThrow();
+            String answer = router.generate(prompt, person, AiGradingRouter.Order.PERSONAL_THEN_HOUSE, reply -> read(kind, reply));
             view = new Answer(job.id, State.READY, answer, null);
         } catch (AiProviderFailure failure) {
             Reason reason = failure instanceof AiProviderFailure.InvalidAnswer ? Reason.UNREADABLE

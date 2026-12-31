@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -27,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
+import com.open.spring.mvc.aiconnections.AiGradingRouter;
+import com.open.spring.mvc.aiconnections.AiHouseModelClient;
 import com.open.spring.mvc.aiconnections.AiPrompt;
 import com.open.spring.mvc.aiconnections.AiProvider;
 import com.open.spring.mvc.aiconnections.AiProviderFailure;
@@ -36,6 +42,7 @@ import com.open.spring.mvc.uibuilder.UiBuilderAiService.Reason;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Refusal;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Started;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.State;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Writers;
 import com.open.spring.mvc.uibuilder.UiBuilderPageService.Caller;
 
 class UiBuilderAiServiceTest {
@@ -44,6 +51,10 @@ class UiBuilderAiServiceTest {
     private final AiTestProvider provider = new AiTestProvider();
     private final UiBuilderTestStore store = new UiBuilderTestStore();
     private final ByHand writers = new ByHand();
+    private final ByHand houseWriters = new ByHand();
+    private final AiHouseModelClient house = mock(AiHouseModelClient.class);
+    private final AiGradingRouter router = new AiGradingRouter(provider.connections, provider.client, house,
+            "school-gemini", "school-groq");
     private final Caller hop = new Caller(1, "hop", "Hop Student", false);
     private final Caller ada = new Caller(2, "ada", "Ada Student", false);
     private Instant now = Instant.parse("2027-01-11T17:00:00Z");
@@ -53,11 +64,12 @@ class UiBuilderAiServiceTest {
     void setUp() {
         store.person(1, "hop", "Hop Student");
         store.person(2, "ada", "Ada Student");
-        ai = new UiBuilderAiService(provider.router, store.people, new Clock() {
+        when(provider.connections.credential(anyLong(), eq(AiProvider.gemini))).thenReturn(Optional.of("own-key"));
+        ai = new UiBuilderAiService(router, store.people, new Clock() {
             @Override public Instant instant() { return now; }
             @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
             @Override public Clock withZone(java.time.ZoneId zone) { return this; }
-        }, writers);
+        }, writers, houseWriters);
         provider.reply(PAGE);
     }
 
@@ -94,7 +106,46 @@ class UiBuilderAiServiceTest {
         assertEquals("A page for our flood app", prompt.text());
         assertEquals(AiPrompt.Kind.JSON, prompt.kind());
         assertEquals(Duration.ofSeconds(60), prompt.timeout());
-        verify(provider.connections).credential(1L, AiProvider.gemini);
+        verify(provider.client).generate(eq(AiProvider.gemini), eq("own-key"), any());
+    }
+
+    @Test
+    void withoutTheirOwnKeyTheHouseWritesAndNeverTheSchoolsKeys() {
+        when(provider.client.isConfigured(any())).thenReturn(true);
+        when(provider.connections.credential(anyLong(), any())).thenReturn(Optional.empty());
+        assertEquals(new Writers(false, false), ai.writers(hop));
+        String id = start(hop).id();
+        assertTrue(writers.waiting.isEmpty()); // it waits in the house's line, not with the fast ones
+        houseWriters.runAll();
+        assertEquals(Reason.UNAVAILABLE, ai.find(hop, id).orElseThrow().reason());
+
+        when(house.isAvailable()).thenReturn(true);
+        when(house.generate(any(), eq(true), any())).thenReturn(PAGE);
+        assertEquals(new Writers(false, true), ai.writers(hop));
+        id = start(hop).id();
+        houseWriters.runAll();
+        assertEquals(PAGE, ai.find(hop, id).orElseThrow().answer());
+        verify(provider.client, never()).generate(any(), any(), any());
+    }
+
+    @Test
+    void theHouseAnswersWhenTheirOwnKeyCannot() {
+        provider.fail(new AiProviderFailure(true, "quota", 429));
+        when(house.isAvailable()).thenReturn(true);
+        when(house.generate(any(), eq(true), any())).thenReturn(PAGE);
+        assertEquals(new Writers(true, true), ai.writers(hop));
+        assertEquals(PAGE, finished(hop).answer());
+        verify(provider.client, never()).generate(any(), eq("school-gemini"), any());
+    }
+
+    /** Without a requester the router would use the school's keys. */
+    @Test
+    void anAccountDeletedMeanwhileGetsNoAnswer() {
+        String id = start(hop).id();
+        when(store.people.findById(1L)).thenReturn(Optional.empty());
+        writers.runAll();
+        assertEquals(Reason.UNAVAILABLE, ai.find(hop, id).orElseThrow().reason());
+        verify(provider.client, never()).generate(any(), any(), any());
     }
 
     @Test
@@ -171,7 +222,7 @@ class UiBuilderAiServiceTest {
         try {
             one.submit(() -> { busy.countDown(); done.await(); return null; });
             assertTrue(busy.await(5, TimeUnit.SECONDS));
-            UiBuilderAiService small = new UiBuilderAiService(provider.router, store.people, Clock.systemUTC(), one);
+            UiBuilderAiService small = new UiBuilderAiService(router, store.people, Clock.systemUTC(), one, houseWriters);
             String waiting = small.start(hop, "page", "Answer with JSON.", "A page").answer().id();
             assertEquals(Refusal.BUSY, small.start(ada, "page", "Answer with JSON.", "A page").refusal());
             assertTrue(small.cancel(hop, waiting));
@@ -204,7 +255,7 @@ class UiBuilderAiServiceTest {
     }
 
     @Test
-    void anAnswerIsForgottenAfterTenMinutes() {
+    void anAnswerIsForgottenInTime() {
         String id = finished(hop).id();
         now = now.plus(UiBuilderAiService.KEPT).plusSeconds(1);
         start(ada);
