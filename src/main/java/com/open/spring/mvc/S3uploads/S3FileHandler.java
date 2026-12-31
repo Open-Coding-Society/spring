@@ -84,6 +84,8 @@ public class S3FileHandler implements FileHandler {
 
         if (!isBlank(endpoint)) {
             builder.endpointOverride(URI.create(endpoint.trim()));
+            // At warn, the server's log level, so nobody mistakes one kind of storage for the other.
+            log.warn("S3 files go to {} (bucket {}), not to AWS.", endpoint.trim(), bucketName);
         }
         if (isBlank(pathStyleAccess) ? !isBlank(endpoint) : Boolean.parseBoolean(pathStyleAccess.trim())) {
             builder.forcePathStyle(true);
