@@ -1,5 +1,5 @@
 # AI model architecture
-How Spring chooses between Gemini, Groq and OCS Intelligence for chat, hints, reviews, similarity scans, rubrics and grading.
+How Spring chooses between Gemini, Groq and OCS Intelligence for chat, hints, reviews, similarity scans, rubrics, grading and UI Builder pages.
 - permalink: /spring/ai/model-architecture/
 
 To enable AI services, see [AI service keys in the README](../../README.md#ai-service-keys).
@@ -41,6 +41,7 @@ Changing the models on the key does not move OCS ahead of a teacher's personal G
 | [Router][router] log mode | When | Attempt order |
 | --- | --- | --- |
 | `live` | Individual actions | Personal Gemini → personal Groq → House → system Gemini → system Groq |
+| `personal_then_house` | Build with AI in the UI Builder | Personal Gemini → personal Groq → House |
 | `school_first` | Pages batch regrades and similarity scans | House → system Gemini → system Groq → personal Gemini → personal Groq |
 | `personal_only` | A submit during the night window, only when the submitter has a personal key | Personal Gemini → personal Groq; a failure queues the revision for the night run |
 | `system` | Queues and scheduled work, no requester | House → system Gemini → system Groq |
@@ -53,6 +54,7 @@ than becoming a background job.
 | --- | --- |
 | Toolchain or GameBuilder chat | Both helpers use [ToolchainChatService][chat] and `generateForCurrentUser` on the signed-in request thread. |
 | Lesson hints | [LessonAiApiController][hints] passes the person asking for help, personal keys first. |
+| **Build with AI** in the UI Builder | [UiBuilderAiService][uibuilder] passes the student with `Order.PERSONAL_THEN_HOUSE`: their own key or House, never the school's Gemini and Groq keys, which somebody pays for. A whole page is a long answer, so its prompt gives House eight minutes (`houseTimeout`) and a personal key 60 seconds. |
 | **Check similarity** or **Re-run AI grading** | [SimilarityAiJudge][similarity] and the [submission controller][submission] select `Order.SCHOOL_FIRST` for each pair or batch item. They retain the authenticated initiator for fallback, not the students whose work is being checked. |
 | Teacher uses **AI Regrade** during an interview | [Submission controller][submission] passes the authenticated teacher to `grade`. Never look up the student's key on the teacher's behalf. |
 | Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it grades right away only when that user has a personal key (`personal_only`); without one, or when those keys fail, it queues the revision for the night run. |
@@ -64,7 +66,7 @@ than becoming a background job.
 | Desired change | Where to make it |
 | --- | --- |
 | Try a different OCS model first for everyone | Ask OCS to put that model first on Spring's key. Spring follows within `ai.house.models-refresh-minutes` (10). No Java or Spring setting change. |
-| Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.SCHOOL][router]. This affects all three modes. |
+| Try system Groq before system Gemini everywhere | Reorder the two `SYSTEM` steps in [AiGradingRouter.SCHOOL][router]. This affects every mode that uses the school keys. |
 | Try school providers first for chat but keep personal keys first for interviews | Pass `Order.SCHOOL_FIRST` with the authenticated requester at the chat call site. Chat currently uses the default order. |
 | Let OCS choose a model based on the task | Spring asks the same listed models, in the same order, for every task today. The [proposed purpose field](house-model-architecture.md#proposal-describe-the-request-purpose) would let OCS make that decision without changing Spring's provider order. |
 
@@ -96,7 +98,8 @@ and JSON with a schema 60. Gemini receives the schema; Groq and OCS get JSON mod
 Each cloud request has its own timeout. In `live` mode, house attempts share **one** task deadline,
 including the list read, the format retry and every listed model. `school_first` and `system`
 house calls wait up to `ai.house.timeout-seconds` (900) for each model, so batch regrades and
-similarity scans are not cut to 15 seconds. In a live request, a slow first model can leave no
+similarity scans are not cut to 15 seconds. A prompt can give House a longer deadline than
+the cloud with `houseTimeout`, as Build with AI does. In a live request, a slow first model can leave no
 time for the next.
 
 ## Add or change a model
@@ -236,6 +239,7 @@ an unusable answer from one house model, missing keys, timeouts and refusals.
 [queue]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentAiRegradeService.java
 [night]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentNightGradingService.java
 [rubric]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentRubricService.java
+[uibuilder]: ../../src/main/java/com/open/spring/mvc/uibuilder/UiBuilderAiService.java
 [similarity]: ../../src/main/java/com/open/spring/mvc/assignments/SimilarityAiJudge.java
 [chat]: ../../src/main/java/com/open/spring/mvc/toolchain/ToolchainChatService.java
 [hints]: ../../src/main/java/com/open/spring/mvc/lessonbuilder/LessonAiApiController.java

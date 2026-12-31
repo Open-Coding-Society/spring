@@ -248,7 +248,40 @@ Origin: {{pagesOrigin}}
 X-Origin: client
 Content-Type: application/json
 
-### 15. Clean up: delete the test page (204), then reading it is 404
+### 15. Build with AI: what can write a page for you, {ownKey, house}
+
+GET {{baseUrl}}/api/ui-builder/ai
+Origin: {{pagesOrigin}}
+X-Origin: client
+
+### Start an answer (202), ask for it until it is ready, or stop it (204)
+
+# @name aiAnswer
+POST {{baseUrl}}/api/ui-builder/ai/answers
+Origin: {{pagesOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+{
+  "kind": "page",
+  "instructions": "Answer with one JSON object and nothing else: {\"sections\":[{\"title\":\"...\"}]}",
+  "text": "A page for our robotics club."
+}
+
+###
+
+GET {{baseUrl}}/api/ui-builder/ai/answers/{{aiAnswer.response.body.$.id}}
+Origin: {{pagesOrigin}}
+X-Origin: client
+
+###
+
+DELETE {{baseUrl}}/api/ui-builder/ai/answers/{{aiAnswer.response.body.$.id}}
+Origin: {{pagesOrigin}}
+X-Origin: client
+Content-Type: application/json
+
+### 16. Clean up: delete the test page (204), then reading it is 404
 
 DELETE {{baseUrl}}/api/ui-builder/pages/{{createPage.response.body.$.id}}
 Origin: {{pagesOrigin}}

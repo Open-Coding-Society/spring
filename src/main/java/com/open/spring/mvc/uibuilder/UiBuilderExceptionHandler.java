@@ -25,9 +25,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 /**
  * Writes every UI Builder error as JSON {"error": code, ...}. Answering here keeps errors out of
  * the /error dispatch, which this app's security chain turns into a redirect to the login page.
- * It runs before the app-wide advice and only for the two UI Builder controllers.
+ * It runs before the app-wide advice and only for the three UI Builder controllers.
  */
-@RestControllerAdvice(assignableTypes = {UiBuilderPageApiRestController.class, UiBuilderPublishedApiRestController.class})
+@RestControllerAdvice(assignableTypes = {UiBuilderPageApiRestController.class, UiBuilderPublishedApiRestController.class,
+        UiBuilderAiApiRestController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class UiBuilderExceptionHandler {
 
