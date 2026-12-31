@@ -249,7 +249,7 @@ AWS_ACCESS_KEY_ID=local-access-key
 AWS_SECRET_ACCESS_KEY=local-secret-key-change-me
 # region can be in application.properties, and commented out value here shows opportunity for override
 AWS_REGION=us-east-2
-# if developing locally, set the endoint heree
+# To test S3 on your own computer, open local-s3.md, then uncomment this. Blank means AWS.
 # AWS_S3_ENDPOINT=http://localhost:9000
 
 # Web Push (optional): phone notifications for direct messages. Without these the
@@ -455,23 +455,7 @@ first migration; this section is the summary.
 
 ## Local S3 Development
 
-If you are developing a component of Spring that requires AWS S3 bucket connections, you can emulate the bucket locally with RustFS. You will need to install [Docker](docs.docker.com/engine/install/) (or a similar containerization software).
-
-1. Start the local instance of RustFS:
-```
-docker-compose -f rustfs.yml up -d
-```
-2. Uncomment this line in `.env`:
-```env
-AWS_S3_ENDPOINT=http://localhost:9000
-```
-3. Log into `http://localhost:9001` with these keys:
-```env
-RUSTFS_ACCESS_KEY=local-access-key # ID
-RUSTFS_SECRET_KEY=local-secret-key-change-me # password
-```
-4. Create a bucket in RustFS called `my-bucket` (or whatever you set `AWS_BUCKET_NAME` to).
-5. Run `spring` and check if messages are written to the bucket via the Group Chat service.
+Group chat, shared files and handed-in files can be tested without AWS, using RustFS in Docker. Open `local-s3.md` for the steps: starting it, the `.env` lines, checking that a message was stored, and cleaning up.
 
 # Testing Grade FRQs API with Postman
 
