@@ -59,6 +59,14 @@ public class S3FileHandler implements FileHandler {
     @Value("${aws.s3.endpoint}")
     private String endpoint;
 
+    /**
+     * Whether the bucket goes in the path (server/bucket/key) or in front of the host
+     * (bucket.server/key). Blank means in the path when there is an endpoint, since a local
+     * server's host is usually just localhost, and AWS's own way otherwise.
+     */
+    @Value("${aws.s3.path-style-access}")
+    private String pathStyleAccess;
+
     private S3Client s3Client;
 
     @PostConstruct
@@ -76,11 +84,9 @@ public class S3FileHandler implements FileHandler {
 
         if (!isBlank(endpoint)) {
             builder.endpointOverride(URI.create(endpoint.trim()));
-            builder.serviceConfiguration(
-                    software.amazon.awssdk.services.s3.S3Configuration.builder()
-                            .pathStyleAccessEnabled(true)
-                            .build()
-            );
+        }
+        if (isBlank(pathStyleAccess) ? !isBlank(endpoint) : Boolean.parseBoolean(pathStyleAccess.trim())) {
+            builder.forcePathStyle(true);
         }
 
         this.s3Client = builder.build();

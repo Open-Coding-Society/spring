@@ -35,7 +35,7 @@ class S3FileHandlerEndpointTest {
             .withUserConfiguration(S3FileHandler.class)
             .withPropertyValues("AWS_BUCKET_NAME=my-bucket", "AWS_REGION=us-east-2",
                     "AWS_ACCESS_KEY_ID=local-access-key", "AWS_SECRET_ACCESS_KEY=local-secret-key-change-me",
-                    "AWS_S3_ENDPOINT=");
+                    "AWS_S3_ENDPOINT=", "AWS_S3_PATH_STYLE_ACCESS=");
 
     /** The address the handler's client would use for a file. Works it out without connecting. */
     private static String addressOf(S3FileHandler handler) {
@@ -47,6 +47,17 @@ class S3FileHandlerEndpointTest {
     void withNoEndpointFilesGoToAws() {
         runner.run(context -> assertEquals("https://my-bucket.s3.us-east-2.amazonaws.com/CSA/notes.txt",
                 addressOf(context.getBean(S3FileHandler.class))));
+    }
+
+    @Test
+    void theBucketGoesInThePathForAnEndpointUnlessTheSettingSaysOtherwise() {
+        ApplicationContextRunner local = runner.withPropertyValues("AWS_S3_ENDPOINT=http://localhost:9000");
+
+        local.run(context -> assertEquals("http://localhost:9000/my-bucket/CSA/notes.txt",
+                addressOf(context.getBean(S3FileHandler.class))));
+        local.withPropertyValues("AWS_S3_PATH_STYLE_ACCESS=false")
+                .run(context -> assertEquals("http://my-bucket.localhost:9000/CSA/notes.txt",
+                        addressOf(context.getBean(S3FileHandler.class))));
     }
 
     @Test
