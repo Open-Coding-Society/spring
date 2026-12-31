@@ -78,6 +78,10 @@ public class GeminiController {
             if (e.getHttpStatus() == 429) {
                 return ResponseEntity.status(429).body(Map.of("error", "Gemini quota exceeded. Please try again later."));
             }
+            if (e.getHttpStatus() == 0) {
+                // No provider was asked or reached (none configured, or none answered): not a bug here.
+                return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+            }
             return ResponseEntity.status(500).body(Map.of("error", "Internal server error: " + e.getMessage()));
         }
         Gemini record = new Gemini(question, answer);

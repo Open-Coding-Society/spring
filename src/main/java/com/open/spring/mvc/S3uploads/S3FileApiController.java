@@ -59,6 +59,11 @@ public class S3FileApiController {
             return new ResponseEntity<>("You can't upload this file here", HttpStatus.FORBIDDEN);
         }
 
+        if (!fileHandler.isConfigured()) {
+            return new ResponseEntity<>("File storage is not set up on this server, so nothing was saved. "
+                    + "Tell an admin to check the S3 settings.", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+
         try {
             String result = fileHandler.uploadFile(base64Data, filename, uid);
             

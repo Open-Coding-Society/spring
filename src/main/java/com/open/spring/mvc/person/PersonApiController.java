@@ -534,8 +534,13 @@ public class PersonApiController {
 
     @PostMapping("/grade-frqs")
     public ResponseEntity<String> gradeFrqs() {
-        personService.gradeAllPending();
-        return ResponseEntity.ok("Grading completed. Check ./volumes/grades.csv for results.");
+        PersonService.BatchResult result = personService.gradeAllPending();
+        if (result.failed() > 0) {
+            return ResponseEntity.ok("Grading finished: " + result.graded() + " graded, " + result.failed()
+                    + " failed (the server log says why). Check ./volumes/grades.csv for results.");
+        }
+        return ResponseEntity.ok("Grading completed: " + result.graded()
+                + " graded. Check ./volumes/grades.csv for results.");
     }
 
     /**

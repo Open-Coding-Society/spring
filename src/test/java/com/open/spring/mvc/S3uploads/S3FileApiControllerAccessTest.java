@@ -66,7 +66,29 @@ class S3FileApiControllerAccessTest {
     }
 
     @Test
+    void anUploadOnAServerWithoutStorageSettingsAnswers503WithAPlainMessageAndStoresNothing() {
+        when(files.isConfigured()).thenReturn(false);
+        when(access.upload("hop", "hop", "notes/todo.txt")).thenReturn(Answer.ALLOWED);
+
+        ResponseEntity<?> response = controller.uploadFile("hop", "notes/todo.txt", "dG9kbw==", signedIn("hop"));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals("File storage is not set up on this server, so nothing was saved. Tell an admin to check the S3 settings.",
+                response.getBody());
+        verify(files, never()).uploadFile(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void aRefusedUploadIsStill403WhenStorageIsNotSetUp() {
+        when(files.isConfigured()).thenReturn(false);
+        when(access.upload("niko", "hop", "notes/todo.txt")).thenReturn(Answer.FORBIDDEN);
+
+        assertEquals(HttpStatus.FORBIDDEN, controller.uploadFile("hop", "notes/todo.txt", "dG9kbw==", signedIn("niko")).getStatusCode());
+    }
+
+    @Test
     void anAllowedUploadIsStored() {
+        when(files.isConfigured()).thenReturn(true);
         when(access.upload("hop", "hop", "notes/todo.txt")).thenReturn(Answer.ALLOWED);
         when(files.uploadFile("dG9kbw==", "notes/todo.txt", "hop")).thenReturn("notes/todo.txt");
 

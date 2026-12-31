@@ -31,8 +31,13 @@ public class PersonService {
     private record GradingTask(Person person, String questionUrl, String submissionUrl) {}
     private record FrqGrade(String score, String comments) {}
 
+    /** How a batch ended: items graded and written to the CSV, and items that failed (the cause is in the log). */
+    public record BatchResult(int graded, int failed) {}
+
     /** A batch always uses system providers, even when a teacher starts it. */
-    public void gradeAllPending() {
+    public BatchResult gradeAllPending() {
+        int graded = 0;
+        int failed = 0;
         Queue<GradingTask> taskQueue = new ArrayDeque<>();
         for (Person p : repository.findAll()) {
             List<Map<String, Object>> grades = p.getGradesJson();
@@ -51,11 +56,14 @@ public class PersonService {
             try {
                 FrqGrade grade = grade(task.questionUrl(), task.submissionUrl());
                 appendToCsv(task.person(), task.questionUrl(), grade);
+                graded++;
             } catch (AiProviderFailure | IOException e) {
+                failed++;
                 log.warn("FRQ batch item failed failureType={}", e.getClass().getSimpleName());
-                if (Thread.currentThread().isInterrupted()) return;
+                if (Thread.currentThread().isInterrupted()) return new BatchResult(graded, failed);
             }
         }
+        return new BatchResult(graded, failed);
     }
 
     private FrqGrade grade(String questionUrl, String submissionUrl) {

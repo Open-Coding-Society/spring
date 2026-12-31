@@ -2,6 +2,14 @@ package com.open.spring.mvc.S3uploads;
 
 public interface FileHandler {
     /**
+     * Whether this server has storage settings at all. Without them nothing is stored, and an
+     * upload fails for a reason no retry or request change can fix.
+     */
+    default boolean isConfigured() {
+        return true;
+    }
+
+    /**
      * Uploads a file (base64 encoded) to the storage system.
      * 
      * @param base64Data      Base64 encoded file content

@@ -67,6 +67,19 @@ class AiLegacyGradingTest {
         verify(grades).save(any(Gemini.class));
     }
 
+    @Test void aServerWithNoAiConfiguredAnswers503WithTheReasonAndSavesNothing() throws Exception {
+        var grades = mock(GeminiRepository.class);
+        var bare = new AiGradingRouter(AiTestProvider.signedIn(7), client, "", "");
+        when(client.isConfigured(any())).thenReturn(false);
+
+        MockMvcBuilders.standaloneSetup(new GeminiController(grades, bare)).build()
+                .perform(post("/api/gemini-frq/grade").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Explain the loop.\",\"answer\":\"It counts down.\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI is not configured on the server."));
+        verifyNoInteractions(grades);
+    }
+
     @Test void structuredFeedbackFallsBackOnMalformedOutputAndPreservesLegacyScaleHandling() {
         var submissions = mock(AssignmentSubmissionJPA.class);
         var grading = mock(SubmissionGradingService.class);

@@ -86,6 +86,7 @@ public class S3FileHandler implements FileHandler {
     }
 
     /** Whether this server has S3 settings (AWS credentials, region and bucket). Without them nothing is stored. */
+    @Override
     public boolean isConfigured() {
         return s3Client != null;
     }

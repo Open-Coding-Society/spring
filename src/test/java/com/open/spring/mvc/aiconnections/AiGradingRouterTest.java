@@ -162,6 +162,21 @@ class AiGradingRouterTest {
         order.verify(client).generate(eq(AiProvider.groq), eq("system-groq"), any());
         verifyNoInteractions(connections);
     }
+    @Test void aBatchTellsHowManyItemsFailedSoNoFailureLooksLikeASuccess() {
+        when(connections.currentRequester()).thenReturn(requester);
+        var people = mock(PersonJpaRepository.class);
+        when(people.findAll()).thenReturn(List.of(requester));
+        when(requester.getGradesJson()).thenReturn(List.of(
+                Map.of("assignment", "https://example.test/question", "submission", "https://example.test/work"),
+                Map.of("assignment", "not a link", "submission", "https://example.test/other")));
+        when(school.generate(any(), eq(false), any())).thenThrow(new AiProviderFailure(true, "down"));
+        when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota"));
+
+        var result = new PersonService(people, router).gradeAllPending();
+
+        assertEquals(0, result.graded());
+        assertEquals(1, result.failed());
+    }
     @Test void identicalPersonalAndSystemKeysAreAttemptedOnlyOnce() {
         router = new AiGradingRouter(connections, client, "personal-gemini", "personal-groq");
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "Unavailable"));
