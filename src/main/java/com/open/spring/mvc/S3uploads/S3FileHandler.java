@@ -11,7 +11,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import io.github.cdimascio.dotenv.Dotenv;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -56,6 +55,10 @@ public class S3FileHandler implements FileHandler {
     @Value("${aws.s3.region}")
     private String region;
 
+    /** An S3-compatible server to use instead of AWS, for local testing. Blank means AWS. */
+    @Value("${aws.s3.endpoint}")
+    private String endpoint;
+
     private S3Client s3Client;
 
     @PostConstruct
@@ -71,10 +74,8 @@ public class S3FileHandler implements FileHandler {
                 .region(Region.of(region.trim()))
                 .credentialsProvider(StaticCredentialsProvider.create(credentials));
 
-        String endpoint = Dotenv.configure().ignoreIfMissing().load().get("AWS_S3_ENDPOINT");
-
-        if (endpoint != null && !endpoint.isBlank()) {
-            builder.endpointOverride(URI.create(endpoint));
+        if (!isBlank(endpoint)) {
+            builder.endpointOverride(URI.create(endpoint.trim()));
             builder.serviceConfiguration(
                     software.amazon.awssdk.services.s3.S3Configuration.builder()
                             .pathStyleAccessEnabled(true)
