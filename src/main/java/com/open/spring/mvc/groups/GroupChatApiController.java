@@ -239,6 +239,8 @@ public class GroupChatApiController {
             saved = realtimeService.publishMessage(groupId, message.getMessage(), message.getImage(), identity);
         } catch (MessagesStorageUnavailableException ex) {
             return tryAgainLater(ex);
+        } catch (MessagesStorageMisconfiguredException ex) {
+            return storageNotSetUp(ex);
         } catch (RuntimeException ex) {
             return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
         }
@@ -275,6 +277,8 @@ public class GroupChatApiController {
             return new ResponseEntity<>(HttpStatus.FORBIDDEN);
         } catch (MessagesStorageUnavailableException ex) {
             return tryAgainLater(ex);
+        } catch (MessagesStorageMisconfiguredException ex) {
+            return storageNotSetUp(ex);
         } catch (RuntimeException ex) {
             return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
         }
@@ -309,6 +313,8 @@ public class GroupChatApiController {
             return new ResponseEntity<>(HttpStatus.FORBIDDEN);
         } catch (MessagesStorageUnavailableException ex) {
             return tryAgainLater(ex);
+        } catch (MessagesStorageMisconfiguredException ex) {
+            return storageNotSetUp(ex);
         } catch (RuntimeException ex) {
             return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
         }
@@ -316,6 +322,15 @@ public class GroupChatApiController {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }
         return new ResponseEntity<>(HttpStatus.OK);
+    }
+
+    /**
+     * S3 refused the request (the wrong region, no permission, a bad bucket or key), so the change
+     * isn't saved or broadcast. Waiting won't fix that: a 500 with a plain message and no
+     * Retry-After. S3's own answer is in the server log (GroupChatService logs it), not here.
+     */
+    private static ResponseEntity<String> storageNotSetUp(MessagesStorageMisconfiguredException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
     }
 
     /**

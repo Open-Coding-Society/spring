@@ -181,6 +181,47 @@ class GroupChatSendTest {
     }
 
     @Test
+    void aSendS3RefusesBecauseOfTheServersSettingsAnswers500WithAPlainMessage() {
+        for (boolean onRead : List.of(true, false)) {
+            for (RuntimeException refusal : S3Failures.refusals()) {
+                useFreshStorage();
+                objects.put(MESSAGES_KEY, ADA_LINE.getBytes(StandardCharsets.UTF_8));
+                if (onRead) {
+                    doThrow(refusal).when(s3).getObjectAsBytes(any(GetObjectRequest.class));
+                } else {
+                    doThrow(refusal).when(s3).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+                }
+                String what = (onRead ? "read: " : "upload: ") + refusal;
+
+                ResponseEntity<?> response = send("Works for me");
+
+                assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode(), what);
+                assertNull(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), what);
+                String body = String.valueOf(response.getBody());
+                assertTrue(body.contains("S3 settings"), what + ", body: " + body);
+                // S3's wording (the bucket, the endpoint, request ids) stays in the server log.
+                assertFalse(body.contains("Request ID"), what + ", body: " + body);
+                assertFalse(body.contains("endpoint"), what + ", body: " + body);
+                assertEquals(ADA_LINE, storedMessages(), what);
+                verify(messaging, never()).convertAndSend(any(String.class), any(Object.class));
+            }
+        }
+    }
+
+    @Test
+    void aBugHereIsStillAnsweredAsBeforeNotAsAnS3SettingsProblem() {
+        useFreshStorage();
+        objects.put(MESSAGES_KEY, ADA_LINE.getBytes(StandardCharsets.UTF_8));
+        doThrow(new NullPointerException("a bug here, not S3")).when(s3).getObjectAsBytes(any(GetObjectRequest.class));
+
+        ResponseEntity<?> response = send("Works for me");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse(String.valueOf(response.getBody()).contains("S3 settings"));
+        assertEquals(ADA_LINE, storedMessages());
+    }
+
+    @Test
     void anUploadThatFailsForAMomentRefusesTheSendWithA503AndKeepsTheHistory() {
         // The read works, and then S3 can't take the upload for a moment.
         for (RuntimeException failure : S3Failures.unavailable()) {

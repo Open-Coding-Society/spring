@@ -130,7 +130,7 @@ public class GroupChatService {
             log.warn("Could not read the messages of group {}", groupName, e);
             if (!isUnavailable(e)) {
                 // S3 refused the request (no permission, a bad key) or a bug here: waiting won't fix that.
-                throw e;
+                throw refusalOrBug(e);
             }
             throw new MessagesStorageUnavailableException(e);
         }
@@ -160,7 +160,7 @@ public class GroupChatService {
             log.warn("Could not save the messages of group {}", groupName, e);
             if (!isUnavailable(e)) {
                 // S3 refused the request (no permission, a bad key) or a bug here: waiting won't fix that.
-                throw e;
+                throw refusalOrBug(e);
             }
             throw new MessagesStorageUnavailableException(e);
         }
@@ -404,6 +404,16 @@ public class GroupChatService {
             }
             throw new IllegalStateException("Upload failed", e);
         }
+    }
+
+    /**
+     * What a failure that waiting won't fix becomes. S3 answering with a refusal (the wrong region,
+     * no permission, a bad bucket or key) is the server's settings, so it becomes a
+     * MessagesStorageMisconfiguredException the API can answer plainly. Anything else is a bug
+     * here and goes up as it is.
+     */
+    private static RuntimeException refusalOrBug(RuntimeException e) {
+        return e instanceof S3Exception ? new MessagesStorageMisconfiguredException(e) : e;
     }
 
     /**

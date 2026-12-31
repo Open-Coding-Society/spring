@@ -26,6 +26,21 @@ final class S3Failures {
                         .build());
     }
 
+    /**
+     * S3 refusing the server's settings: the bucket lives in another region (a 301 that names the
+     * bucket, the endpoint and a request id), or the keys have no permission. Waiting won't fix
+     * these, and S3's wording must not reach the caller.
+     */
+    static List<RuntimeException> refusals() {
+        return List.of(
+                (S3Exception) S3Exception.builder().statusCode(301)
+                        .awsErrorDetails(AwsErrorDetails.builder().errorCode("PermanentRedirect").build())
+                        .message("The bucket you are attempting to access must be addressed using the specified endpoint. "
+                                + "(Service: S3, Status Code: 301, Request ID: 7DXHZ26DC89AWA4Q)")
+                        .build(),
+                (S3Exception) S3Exception.builder().statusCode(403).message("Access Denied (Request ID: ABC123)").build());
+    }
+
     /** No permission, a bad key, or a fault in this server: waiting won't fix these. */
     static List<RuntimeException> refusalsAndBugs() {
         return List.of(

@@ -257,6 +257,30 @@ class GroupChatEditDeleteTest {
     }
 
     @Test
+    void anEditOrDeleteS3RefusesBecauseOfTheServersSettingsAnswers500WithAPlainMessage() {
+        List<Supplier<ResponseEntity<?>>> changes = List.of(this::edit, this::delete);
+        for (Supplier<ResponseEntity<?>> change : changes) {
+            for (boolean onRead : List.of(true, false)) {
+                for (RuntimeException refusal : S3Failures.refusals()) {
+                    useFreshStorage();
+                    failS3(onRead, refusal);
+                    String what = (onRead ? "read: " : "upload: ") + refusal;
+
+                    ResponseEntity<?> response = change.get();
+
+                    assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode(), what);
+                    assertNull(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), what);
+                    String body = String.valueOf(response.getBody());
+                    assertTrue(body.contains("S3 settings"), what + ", body: " + body);
+                    assertFalse(body.contains("Request ID"), what + ", body: " + body);
+                    assertEquals(GRACE_LINE, storedMessages(), what);
+                    verify(messaging, never()).convertAndSend(any(String.class), any(Object.class));
+                }
+            }
+        }
+    }
+
+    @Test
     void everyReadOrUploadThatFailsIsLoggedWithTheGroupAndTheCause() {
         Logger logger = (Logger) LoggerFactory.getLogger(GroupChatService.class);
         ListAppender<ILoggingEvent> warnings = new ListAppender<>();
