@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -16,7 +17,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -131,7 +135,7 @@ class UiBuilderAiServiceTest {
         assertEquals(Reason.DECLINED, finished(hop).reason());
         provider.fail(new IllegalStateException("a bug"));
         assertEquals(Reason.UNAVAILABLE, finished(hop).reason());
-        provider.reply("```json\n{}\n```"); // what SCHOOL_RULES asks for
+        provider.reply("```json\n{\"declined\": \"That is cruel to a real person.\"}\n```"); // what SCHOOL_RULES asks for
         assertEquals(Reason.DECLINED, finished(hop).reason());
     }
 
@@ -142,6 +146,40 @@ class UiBuilderAiServiceTest {
         assertNull(ai.start(ada, "page", "i", "t").refusal());
         writers.runAll();
         assertNull(ai.start(hop, "page", "i", "t").refusal());
+    }
+
+    @Test
+    void anOldAnswerGoesByItselfAndOneStillBeingWrittenIsStopped() {
+        String ready = finished(hop).id();
+        String writing = start(ada).id();
+        now = now.plus(UiBuilderAiService.KEPT).minusSeconds(1);
+        ai.forgetOld();
+        assertTrue(ai.find(hop, ready).isPresent());
+        now = now.plusSeconds(1);
+        ai.forgetOld();
+        assertTrue(ai.find(hop, ready).isEmpty());
+        assertTrue(ai.find(ada, writing).isEmpty());
+        writers.runAll();
+        verify(provider.client, times(1)).generate(any(), any(), any()); // only hop's: ada's never ran
+    }
+
+    @Test
+    void aCancelledRequestGivesItsPlaceInTheQueueToTheNext() throws Exception {
+        CountDownLatch busy = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        ThreadPoolExecutor one = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1));
+        try {
+            one.submit(() -> { busy.countDown(); done.await(); return null; });
+            assertTrue(busy.await(5, TimeUnit.SECONDS));
+            UiBuilderAiService small = new UiBuilderAiService(provider.router, store.people, Clock.systemUTC(), one);
+            String waiting = small.start(hop, "page", "Answer with JSON.", "A page").answer().id();
+            assertEquals(Refusal.BUSY, small.start(ada, "page", "Answer with JSON.", "A page").refusal());
+            assertTrue(small.cancel(hop, waiting));
+            assertNull(small.start(ada, "page", "Answer with JSON.", "A page").refusal());
+        } finally {
+            done.countDown();
+            one.shutdownNow();
+        }
     }
 
     @Test

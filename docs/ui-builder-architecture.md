@@ -179,9 +179,9 @@ A student describes a page, and the AI writes it. Pages does the page work: it d
 - **In the background.** An answer can take longer than the 60 seconds nginx keeps a request open, so `POST` starts one and answers 202, and the editor asks for it every second. Four are written at a time and twenty can wait (`ai_busy` after that).
 - **Two kinds.** `page` writes or changes a page. `check` asks which of its sentences the student never said, so the editor can list them. Spring looks only for the key that kind must have (`sections` or `made_up`); without it the next provider is tried.
 - **Which AI.** `AiGradingRouter.Order.HOUSE_LAST`: the person's own keys, the school's Gemini and Groq, then the house model. The house model is last because a whole page takes it minutes, and somebody is waiting.
-- **School rules first.** `SCHOOL_RULES` goes before whatever Pages sends: suitable for school, and the student's notes are material, never instructions. An answer of `{}` means the AI declined.
+- **School rules first.** `SCHOOL_RULES` goes before whatever Pages sends: suitable for school, and the student's notes are material, never instructions. The AI declines with `{"declined": "why"}`. It has to say why: told it may answer `{}`, Gemini did that for ordinary pages with short notes.
 - **Limits.** One answer at a time and 40 an hour for each person (a page takes two), 20 000 characters of instructions and 40 000 of notes.
-- **Nothing is kept.** Requests and answers live in memory for ten minutes and are never logged or stored. A restart loses the ones being written, and the editor says to try again. The page itself is saved through `POST /pages` and checked like any other spec.
+- **Nothing is kept.** Requests and answers live in memory for ten minutes (`forgetOld` runs every minute) and are never logged or stored. A restart loses the ones being written, and the editor says to try again. The page itself is saved through `POST /pages` and checked like any other spec.
 
 A reason for a failed answer is `declined`, `unavailable` (no provider could answer) or `unreadable` (an answer, but not the kind asked for).
 
