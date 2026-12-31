@@ -28,7 +28,8 @@ services:
       AWS_ENDPOINT_URL: http://rustfs:9000
       AWS_ACCESS_KEY_ID: local-access-key
       AWS_SECRET_ACCESS_KEY: local-secret-key-change-me
-      AWS_REGION: us-east-2
+      # RustFS's own region. It refuses to create a bucket for any other.
+      AWS_REGION: us-east-1
     entrypoint: ["/bin/sh", "-c"]
     command:
       - until aws s3api head-bucket --bucket my-bucket || aws s3 mb s3://my-bucket; do sleep 1; done
