@@ -38,8 +38,14 @@ public class AiGradingRouter {
             new Step(Source.SYSTEM, AiProvider.gemini),
             new Step(Source.SYSTEM, AiProvider.groq));
 
+    /** The school's keys before its own model, for a long answer that somebody is waiting on. */
+    private static final List<Step> SCHOOL_KEYS_THEN_HOUSE = Stream.of(SCHOOL.subList(1, SCHOOL.size()), SCHOOL.subList(0, 1))
+            .flatMap(List::stream).toList();
+
     public enum Order {
         PERSONAL_FIRST("live", PERSONAL, SCHOOL),
+        /** A whole page (UI Builder): the house model writes too slowly for somebody who is waiting. */
+        HOUSE_LAST("house_last", PERSONAL, SCHOOL_KEYS_THEN_HOUSE),
         SCHOOL_FIRST("school_first", SCHOOL, PERSONAL),
         /** A submit during the night window: the house is busy with the night run, which grades any failure. */
         PERSONAL_ONLY("personal_only", PERSONAL, List.of());
@@ -132,7 +138,7 @@ public class AiGradingRouter {
                 }
                 // Only a single task someone is waiting on gets the short budget; batches and scans
                 // give the house model its configured timeout.
-                boolean interactive = requester != null && order == Order.PERSONAL_FIRST;
+                boolean interactive = requester != null && (order == Order.PERSONAL_FIRST || order == Order.HOUSE_LAST);
                 request = () -> house.generate(prompt, interactive, reply -> readAnswer.apply(reply.text()));
             } else {
                 boolean configured = client.isConfigured(provider);

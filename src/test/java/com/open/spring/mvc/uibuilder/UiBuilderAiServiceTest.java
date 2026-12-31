@@ -1,0 +1,226 @@
+package com.open.spring.mvc.uibuilder;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
+
+import com.open.spring.mvc.aiconnections.AiPrompt;
+import com.open.spring.mvc.aiconnections.AiProvider;
+import com.open.spring.mvc.aiconnections.AiProviderFailure;
+import com.open.spring.mvc.aiconnections.AiTestProvider;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Answer;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Reason;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Refusal;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.Started;
+import com.open.spring.mvc.uibuilder.UiBuilderAiService.State;
+import com.open.spring.mvc.uibuilder.UiBuilderPageService.Caller;
+
+class UiBuilderAiServiceTest {
+    private static final String PAGE = "{\"title\":\"Flood Watch\",\"sections\":[]}";
+
+    private final AiTestProvider provider = new AiTestProvider();
+    private final UiBuilderTestStore store = new UiBuilderTestStore();
+    private final ByHand writers = new ByHand();
+    private final Caller hop = new Caller(1, "hop", "Hop Student", false);
+    private final Caller ada = new Caller(2, "ada", "Ada Student", false);
+    private Instant now = Instant.parse("2027-01-11T17:00:00Z");
+    private UiBuilderAiService ai;
+
+    @BeforeEach
+    void setUp() {
+        store.person(1, "hop", "Hop Student");
+        store.person(2, "ada", "Ada Student");
+        ai = new UiBuilderAiService(provider.router, store.people, new Clock() {
+            @Override public Instant instant() { return now; }
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+        }, writers);
+        provider.reply(PAGE);
+    }
+
+    private Answer start(Caller who) {
+        Started started = ai.start(who, "page", "Answer with JSON.", "A page for our flood app");
+        assertNull(started.refusal());
+        return started.answer();
+    }
+
+    private Answer finished(Caller who) {
+        String id = start(who).id();
+        writers.runAll();
+        return ai.find(who, id).orElseThrow();
+    }
+
+    @Test
+    void anAnswerIsWritingUntilTheAiIsDone() {
+        Answer started = start(hop);
+        assertEquals(State.WRITING, started.state());
+        assertNull(started.answer());
+        assertEquals(State.WRITING, ai.find(hop, started.id()).orElseThrow().state());
+        writers.runAll();
+        Answer ready = ai.find(hop, started.id()).orElseThrow();
+        assertEquals(State.READY, ready.state());
+        assertEquals(PAGE, ready.answer());
+    }
+
+    @Test
+    void theSchoolsRulesComeBeforeThePagesInstructions() {
+        finished(hop);
+        AiPrompt prompt = provider.prompt();
+        assertTrue(prompt.instruction().startsWith(UiBuilderAiService.SCHOOL_RULES));
+        assertTrue(prompt.instruction().endsWith("Answer with JSON."));
+        assertEquals("A page for our flood app", prompt.text());
+        assertEquals(AiPrompt.Kind.JSON, prompt.kind());
+        assertEquals(Duration.ofSeconds(60), prompt.timeout());
+        verify(provider.connections).credential(1L, AiProvider.gemini);
+    }
+
+    @Test
+    void anAnswerBelongsToWhoeverAskedForIt() {
+        String id = start(hop).id();
+        assertTrue(ai.find(ada, id).isEmpty());
+        assertFalse(ai.cancel(ada, id));
+        assertTrue(ai.find(hop, id).isPresent());
+        assertTrue(ai.find(hop, "not-an-id").isEmpty());
+    }
+
+    @Test
+    void anAnswerWithoutAPageIsUnreadableButASlipInTheJsonIsLeftToTheEditor() {
+        provider.reply("Sure! Here is your page.");
+        assertEquals(Reason.UNREADABLE, finished(hop).reason());
+        String slip = "```json\n{\"title\":\"Flood Watch\",\"sections\":[{\"columns\":[[]}]}\n```";
+        provider.reply(slip);
+        assertEquals(slip, finished(hop).answer());
+    }
+
+    @Test
+    void aCheckNeedsItsOwnKey() {
+        provider.reply("{\"made_up\":[3]}");
+        String id = ai.start(hop, "check", "List the numbers.", "1. We won.").answer().id();
+        writers.runAll();
+        assertEquals("{\"made_up\":[3]}", ai.find(hop, id).orElseThrow().answer());
+        provider.reply(PAGE);
+        id = ai.start(hop, "check", "List the numbers.", "1. We won.").answer().id();
+        writers.runAll();
+        assertEquals(Reason.UNREADABLE, ai.find(hop, id).orElseThrow().reason());
+    }
+
+    @Test
+    void failuresSayWhetherTryingAgainCanHelp() {
+        provider.fail(new AiProviderFailure(true, "quota"));
+        assertEquals(Reason.UNAVAILABLE, finished(hop).reason());
+        provider.fail(new AiProviderFailure(false, "declined"));
+        assertEquals(Reason.DECLINED, finished(hop).reason());
+        provider.fail(new IllegalStateException("a bug"));
+        assertEquals(Reason.UNAVAILABLE, finished(hop).reason());
+        provider.reply("```json\n{}\n```"); // what SCHOOL_RULES asks for
+        assertEquals(Reason.DECLINED, finished(hop).reason());
+    }
+
+    @Test
+    void onePageAtATimeForEachPerson() {
+        start(hop);
+        assertEquals(Refusal.STILL_WRITING, ai.start(hop, "page", "i", "t").refusal());
+        assertNull(ai.start(ada, "page", "i", "t").refusal());
+        writers.runAll();
+        assertNull(ai.start(hop, "page", "i", "t").refusal());
+    }
+
+    @Test
+    void cancellingFreesThePersonAndForgetsTheAnswer() {
+        String id = start(hop).id();
+        assertTrue(ai.cancel(hop, id));
+        assertTrue(ai.find(hop, id).isEmpty());
+        writers.runAll();
+        verify(provider.client, never()).generate(any(), any(), any());
+        assertNull(ai.start(hop, "page", "i", "t").refusal());
+    }
+
+    @Test
+    void theHourlyLimitIsPerPersonAndPassesWithTheHour() {
+        for (int i = 0; i < UiBuilderAiService.PER_HOUR; i++) {
+            assertEquals(State.READY, finished(hop).state());
+        }
+        assertEquals(Refusal.HOURLY_LIMIT, ai.start(hop, "page", "i", "t").refusal());
+        assertEquals(State.READY, finished(ada).state());
+        now = now.plus(Duration.ofMinutes(61));
+        assertEquals(State.READY, finished(hop).state());
+    }
+
+    @Test
+    void anAnswerIsForgottenAfterTenMinutes() {
+        String id = finished(hop).id();
+        now = now.plus(UiBuilderAiService.KEPT).plusSeconds(1);
+        start(ada);
+        assertTrue(ai.find(hop, id).isEmpty());
+    }
+
+    @Test
+    void refusesWhatIsMissingUnknownOrTooLong() {
+        assertEquals(Refusal.INVALID, ai.start(hop, "poem", "i", "t").refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, null, "i", "t").refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", " ", "t").refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", null).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i".repeat(UiBuilderAiService.MAX_INSTRUCTIONS + 1), "t").refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", "t".repeat(UiBuilderAiService.MAX_TEXT + 1)).refusal());
+        assertTrue(writers.waiting.isEmpty());
+    }
+
+    @Test
+    void aFullQueueIsBusyAndCostsNothing() {
+        writers.full = true;
+        assertEquals(Refusal.BUSY, ai.start(hop, "page", "i", "t").refusal());
+        writers.full = false;
+        assertNull(ai.start(hop, "page", "i", "t").refusal());
+    }
+
+    @Test
+    void logLinesNameThePageRequestAndTheThreadIsLeftClean() {
+        when(provider.client.generate(any(), any(), any())).thenAnswer(call -> {
+            assertEquals("ui-builder-page:1", MDC.get("aiSubmissionId"));
+            return PAGE;
+        });
+        assertEquals(State.READY, finished(hop).state());
+        assertNull(MDC.get("aiSubmissionId"));
+    }
+
+    /** Runs what was submitted when the test says so, on the test's own thread. */
+    private static final class ByHand extends AbstractExecutorService {
+        private final List<Runnable> waiting = new ArrayList<>();
+        private boolean full;
+
+        void runAll() {
+            List<Runnable> ready = List.copyOf(waiting);
+            waiting.clear();
+            ready.forEach(Runnable::run);
+        }
+
+        @Override public void execute(Runnable command) {
+            if (full) throw new RejectedExecutionException();
+            waiting.add(command);
+        }
+        @Override public void shutdown() { waiting.clear(); }
+        @Override public List<Runnable> shutdownNow() { return List.of(); }
+        @Override public boolean isShutdown() { return false; }
+        @Override public boolean isTerminated() { return false; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit) { return true; }
+    }
+}

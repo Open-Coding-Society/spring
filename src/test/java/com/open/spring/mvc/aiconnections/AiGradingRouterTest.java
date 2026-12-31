@@ -91,6 +91,19 @@ class AiGradingRouterTest {
         order.verify(connections).credential(42, AiProvider.groq);
         order.verify(client).generate(AiProvider.groq, "personal-groq", GRADE);
     }
+    /** Build with AI: somebody waits for a whole page, which the house model writes too slowly. */
+    @Test void houseLastTriesPersonalThenSystemThenHouse() {
+        when(school.generate(any(), eq(true), any())).thenReturn("result");
+        when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
+        AiPrompt page = AiPrompt.json("a page");
+        assertEquals("result", router.generate(page, requester, AiGradingRouter.Order.HOUSE_LAST, text -> text));
+        var order = inOrder(client, school);
+        order.verify(client).generate(AiProvider.gemini, "personal-gemini", page);
+        order.verify(client).generate(AiProvider.groq, "personal-groq", page);
+        order.verify(client).generate(AiProvider.gemini, "system-gemini", page);
+        order.verify(client).generate(AiProvider.groq, "system-groq", page);
+        order.verify(school).generate(eq(page), eq(true), any());
+    }
     @Test void personalOnlyNeverReachesTheHouseOrSystemKeys() {
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
         assertThrows(AiProviderFailure.class,

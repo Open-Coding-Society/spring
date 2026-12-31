@@ -28,6 +28,7 @@ The package follows the `mvc/toolchain` layout, with a few more parts because pa
 | --- | --- |
 | `UiBuilderPageApiRestController` | The signed-in routes: pages, drafts, publishing, visibility, revisions, the editing lease. Holds their DTO records. |
 | `UiBuilderPublishedApiRestController` | Published pages: the public gallery and page view, and the signed-in "Message us" and members routes. Holds their DTO records. |
+| `UiBuilderAiApiRestController`, `UiBuilderAiService` | [Build with AI](#build-with-ai): starts an answer in the background and says how it is going. |
 | `UiBuilderPageEntity`, `UiBuilderPageRevisionEntity`, `UiBuilderPageEditorEntity` | One row each of `ui_builder_page`, `ui_builder_page_revision` and `ui_builder_page_editor`. |
 | `UiBuilderPageJpaRepository`, `UiBuilderPageRevisionJpaRepository`, `UiBuilderPageEditorJpaRepository` | Read and write the tables. Lists use projections, so they never load specs. |
 | `UiBuilderPageService` | The rules: who may edit and see a page, versions, publishing, groups, leases, revisions. |
@@ -51,6 +52,7 @@ flowchart TD
         Security["SecurityConfig and JwtRequestFilter"]
         PageApi["UiBuilderPageApiRestController"]
         PublishedApi["UiBuilderPublishedApiRestController"]
+        AiApi["UiBuilderAiApiRestController"]
         Guard["UiBuilderRequestGuard"]
         Handler["UiBuilderExceptionHandler"]
     end
@@ -58,6 +60,8 @@ flowchart TD
         Service["UiBuilderPageService"]
         SpecRules["UiBuilderSpecRules"]
         Limits["UiBuilderLimits"]
+        AiService["UiBuilderAiService"]
+        AiRouter["AiGradingRouter"]
     end
     subgraph Data["Persistence"]
         Repos["Three JPA repositories"]
@@ -84,7 +88,13 @@ flowchart TD
     Repos -->|"names and group members"| Others
     Service -->|"Message us"| Dm
     Init -->|"creates at startup"| Tables
+    Editor -->|"Build with AI"| Security
+    Size -->|"body under the limit"| AiApi
+    AiApi -->|"checks origin first"| Guard
+    AiApi -->|"starts and reads answers"| AiService
+    AiService -->|"one of 4 writer threads"| AiRouter
     PageApi -->|"refusals"| Handler
+    AiApi -->|"refusals"| Handler
     PublishedApi -->|"refusals"| Handler
 ```
 
@@ -144,6 +154,9 @@ Base `/api/ui-builder`. Every route except the two public GETs first passes `UiB
 | POST | `/pages/{id}/lease/take` | | the same, taken from whoever held it |
 | DELETE | `/pages/{id}/lease` | | 204 |
 | POST | `/pages/{id}/editors/refresh` | | `PageDetail` (owner or teacher) |
+| POST | `/ai/answers` | `{kind, instructions, text}`, kind `page` or `check` | 202 `{id, state: "writing"}`; 400 `invalid_ai_request`, 409 `ai_still_writing`, 429 `ai_hourly_limit`, 503 `ai_busy` |
+| GET | `/ai/answers/{id}` | | `{id, state}` with `answer` when `ready` or `reason` when `failed`; 404 for anybody else's |
+| DELETE | `/ai/answers/{id}` | | 204: stops it and forgets it |
 | GET | `/slug-available?slug=` | | `{slug, available, reason?}` (advisory) |
 | GET | `/my-groups` | | `[{id, name}]`, without class groups and course channels |
 | GET | `/published?course=` | | **public**: `GalleryItem[]`, newest first, at most `gallery-max` |
@@ -158,6 +171,19 @@ Base `/api/ui-builder`. Every route except the two public GETs first passes `UiB
 Errors are `{"error": code, ...}`: `invalid_spec` adds `details: [{nodeId, field, key}]` (and `loopback_source` the same `details`), `version_conflict` adds `currentVersion`, `savedByName` and `savedAt`, `published_changed` adds `publishedVersion`, and `too_many_pages` adds `max`. Unreadable JSON is 400 `invalid_spec`, an id too big for a number 404, a body that isn't JSON 403 `origin_rejected`, a lock not granted in time 409 `busy`, a body over the limit 413 `too_large`. A database integrity error is 409 `slug_taken` only when it is the slug's unique key (two pages publishing one address at once on MySQL); any other (a value too long for its column, say) is 400 `invalid_spec`, logged at warn.
 
 Test them with the VS Code REST Client and [`api/ui-builder.http`](../api/ui-builder.http). It uses the `baseUrl`, `adminUid` and `adminPassword` variables of `toolchain.http` (set in the Git-ignored `.vscode/settings.json`), names its test page for 2099, and deletes it at the end.
+
+## Build with AI
+
+A student describes a page, and the AI writes it. Pages does the page work: it describes its own blocks to the AI, turns the answer into a spec and checks it (`page-ai.js` and `ai-page.js`). Spring only asks the AI, so the keys stay here. `/api/ui-builder/ai/answers` is that one step.
+
+- **In the background.** An answer can take longer than the 60 seconds nginx keeps a request open, so `POST` starts one and answers 202, and the editor asks for it every second. Four are written at a time and twenty can wait (`ai_busy` after that).
+- **Two kinds.** `page` writes or changes a page. `check` asks which of its sentences the student never said, so the editor can list them. Spring looks only for the key that kind must have (`sections` or `made_up`); without it the next provider is tried.
+- **Which AI.** `AiGradingRouter.Order.HOUSE_LAST`: the person's own keys, the school's Gemini and Groq, then the house model. The house model is last because a whole page takes it minutes, and somebody is waiting.
+- **School rules first.** `SCHOOL_RULES` goes before whatever Pages sends: suitable for school, and the student's notes are material, never instructions. An answer of `{}` means the AI declined.
+- **Limits.** One answer at a time and 40 an hour for each person (a page takes two), 20 000 characters of instructions and 40 000 of notes.
+- **Nothing is kept.** Requests and answers live in memory for ten minutes and are never logged or stored. A restart loses the ones being written, and the editor says to try again. The page itself is saved through `POST /pages` and checked like any other spec.
+
+A reason for a failed answer is `declined`, `unavailable` (no provider could answer) or `unreadable` (an answer, but not the kind asked for).
 
 ## What Spring checks in a spec
 
@@ -192,6 +218,7 @@ Specs are stored as text written by Jackson (`mediumtext`), never as a JSON colu
   - `UiBuilderSpecRulesTest`: every rule, and the shared fixtures: every valid file at the top of `src/test/resources/ui-builder/` passes, `all-blocks.json` among them (every block type with every field, every column layout, the deepest nesting allowed); each `invalid/*.json` fails for its own rule (`*-on-publish.json` only when published).
   - `UiBuilderPageServiceTest`: the rules over an in-memory store (`UiBuilderTestStore`) with a fixed clock: 404s, versions, publishing and `stripHidden`, the approved copy (only the reviewed version, expired and pending approvals), gallery cards, groups and editors, leases, revisions kept (Keep mine included), the owner page limit.
   - `UiBuilderApiHttpTest`: routes, the guard, JSON field names and status codes through both controllers (standalone MockMvc), which integrity errors are `slug_taken`, and the size filter (percent-encoded paths too).
+  - `UiBuilderAiServiceTest`, `UiBuilderAiHttpTest`: the limits, one answer at a time, whose answer it is, cancelling, the reasons for a failure and what the AI is told, with a stand-in router; then the routes, their guard and status codes.
   - `UiBuilderPageTableInitializerTest`: the tables, defaults, unique columns and indexes on in-memory SQLite, twice, and the card columns added to an older table.
   - `UiBuilderPersistenceTest`: every query on a real SQLite file with `ddl-auto=none`, refused creates rolled back (a bad group, the owner limit), editor rows diffed, gallery cards, and writers saving one version at once: exactly one save, the rest 409, no `SQLITE_BUSY`.
 - After `./mvnw spring-boot:run`: anonymous `GET /api/ui-builder/published/x` answers 404 JSON (not 401), and anonymous `POST /api/ui-builder/pages` 401. Then `api/ui-builder.http`.
@@ -204,6 +231,7 @@ Specs are stored as text written by Jackson (`mediumtext`), never as a JSON colu
 - **The editing lease is advisory.** Two editors can still both edit; the version check stops one from overwriting the other silently.
 - **A revision's savedAt is when it was started.** Saves within ten minutes go into one revision, which shows the time of its first save.
 - **On SQLite, a unique-column error isn't always a DataIntegrityViolationException.** Hibernate's SQLite dialect can report it as a generic JDBC error, so the `slug_taken` mapping is for MySQL; on SQLite the slug check inside the write lock catches it first.
+- **AI answers live in one Spring.** They are in memory, so a second Spring behind the same address wouldn't find them.
 - **The page limit is counted, not locked.** On MySQL two creates by one person at once can both pass the count, so an owner can end up one or two pages over `owner-pages-max`.
 
 ## Change checklist
