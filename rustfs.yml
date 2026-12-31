@@ -1,11 +1,13 @@
+# A local stand-in for AWS S3 (open local-s3.md for more information). Only for your own computer:
+# the keys below are made up and public, so the ports are open to this computer alone.
 services:
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.1.0
     container_name: local-rustfs
     restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       RUSTFS_ACCESS_KEY: local-access-key
       RUSTFS_SECRET_KEY: local-secret-key-change-me
@@ -15,6 +17,21 @@ services:
     volumes:
       - rustfs-data:/data
     command: ["/data"]
+
+  # Creates the bucket if it isn't there, then stops. Also runs AWS commands against RustFS:
+  # docker compose -f rustfs.yml run --rm bucket "aws s3 ls s3://my-bucket --recursive"
+  bucket:
+    image: amazon/aws-cli:2.44.11
+    depends_on:
+      - rustfs
+    environment:
+      AWS_ENDPOINT_URL: http://rustfs:9000
+      AWS_ACCESS_KEY_ID: local-access-key
+      AWS_SECRET_ACCESS_KEY: local-secret-key-change-me
+      AWS_REGION: us-east-2
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - until aws s3api head-bucket --bucket my-bucket || aws s3 mb s3://my-bucket; do sleep 1; done
 
 volumes:
   rustfs-data:
