@@ -72,13 +72,23 @@ public class ResetCode {
         }
         String configured = resolveConfiguredSecret();
         if (configured == null) {
-            throw new IllegalStateException(
+            throw new NotConfigured(
                 "RESET_TOKEN_SECRET is not set. Password reset cannot issue or validate tokens " +
                 "without it -- set RESET_TOKEN_SECRET in the environment or .env file.");
         }
         local = configured.getBytes(StandardCharsets.UTF_8);
         cachedSecret = local;
         return local;
+    }
+
+    /**
+     * Password reset has no secret to sign tokens with. It is still an IllegalStateException, so
+     * existing handlers keep working, but a route can tell it from a bug and answer 503.
+     */
+    public static class NotConfigured extends IllegalStateException {
+        public NotConfigured(String message) {
+            super(message);
+        }
     }
 
     private static String base64Url(byte[] value) {

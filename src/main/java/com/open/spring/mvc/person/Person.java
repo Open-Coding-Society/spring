@@ -488,8 +488,19 @@ public class Person extends Submitter implements Comparable<Person> {
      * @return Person[], an array of Person objects
      */
     public static Person[] init(String defaultPassword) {
+        return init(defaultPassword, loadDotenv("./"));
+    }
+
+    /**
+     * Reads the .env file in a folder, and answers an empty one when there is none, so a server
+     * configured only through environment variables (which Dotenv also reads) still works.
+     */
+    static Dotenv loadDotenv(String directory) {
+        return Dotenv.configure().directory(directory).ignoreIfMissing().load();
+    }
+
+    static Person[] init(String defaultPassword, Dotenv dotenv) {
         ArrayList<Person> people = new ArrayList<>();
-        final Dotenv dotenv = Dotenv.load();
 
         // JSON-like list of person data using Map.ofEntries
         List<Map<String, Object>> personData = Arrays.asList(

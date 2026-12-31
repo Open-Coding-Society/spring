@@ -2,7 +2,9 @@ package com.open.spring.mvc.person;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -439,6 +441,14 @@ public class PersonViewController {
     @Getter
     public static class PersonPasswordReset {
         private String uid;
+    }
+
+    /** Password reset is switched off by a missing RESET_TOKEN_SECRET: say so plainly instead of a 500. */
+    @ExceptionHandler(ResetCode.NotConfigured.class)
+    public ResponseEntity<Object> resetNotConfigured(ResetCode.NotConfigured ex) {
+        logger.warn("Password reset is not set up: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "Password reset is not set up on this server. Tell an admin to set RESET_TOKEN_SECRET."));
     }
 
     @PostMapping("/reset/start")
