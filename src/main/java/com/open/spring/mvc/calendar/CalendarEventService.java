@@ -54,6 +54,14 @@ public class CalendarEventService {
         return calendarEventRepository.findByDate(date);
     }
 
+    /** A day's events and breaks that belong to a class or a team: no one person's events, and no appointments. */
+    public List<CalendarEventEntity> getClassEventsByDate(LocalDate date) {
+        return calendarEventRepository.findByDate(date).stream()
+                .filter(event -> event.getIndividual() == null || event.getIndividual().isBlank())
+                .filter(event -> !"appointment".equalsIgnoreCase(event.getType()))
+                .toList();
+    }
+
     public List<CalendarEventEntity> getEventsVisibleToIndividual(String individual) {
         List<CalendarEventEntity> events = calendarEventRepository.findAll();
         if (individual == null || individual.isBlank()) {

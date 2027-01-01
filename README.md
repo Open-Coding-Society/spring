@@ -259,6 +259,10 @@ PUSH_VAPID_PRIVATE_KEY=
 # The PUSH subject mailto should be in application properties to avoid errors, override can be shown here and commented out
 PUSH_VAPID_SUBJECT=mailto:admin@opencodingsociety.com
 
+# Jarvis (optional), the classroom voice assistant: the key it sends to read the class's day.
+# Use the JARVIS_API_KEY in Flask's .env. Without it GET /api/jarvis/schedule answers 401.
+# JARVIS_API_KEY=
+
 # Video calls (optional), on a Galène server (MIT). Calls are off without these.
 # Setup: open calls-deployment.md for more information. Make the key with:
 #   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='

@@ -20,6 +20,7 @@
     "GET /api/grades/read-gist/{id}",
     "GET /api/groups/chat/email/unsubscribe",
     "POST /api/groups/chat/email/unsubscribe",
+    "GET /api/jarvis/schedule",
     "GET /api/jokes/",
     "POST /api/jokes/jeer/{id}",
     "POST /api/jokes/like/{id}",
