@@ -10,7 +10,7 @@ The calendar backend stores three kinds of rows in the `calendar_events` table:
 - **Appointments**: a student's booking with a class period (`classPeriod` such as `P3`), at most four per period per day.
 - **Breaks**: a day with no school. Creating one can move that day's events to the next school day.
 
-The calendar page (`_projects/systems/calendar` in pages) and the CS Pathway game call `/api/calendar`. `SlackController` passes every Slack message to `/add`, where `CalendarImportMsg` turns weekly-plan lines into events. `SprintDateService` saves sprint events through the repository.
+The calendar page (`_projects/systems/calendar` in pages) and the CS Pathway game call `/api/calendar`. Jarvis, the classroom voice assistant, reads one day at `/api/jarvis/schedule`. `SlackController` passes every Slack message to `/add`, where `CalendarImportMsg` turns weekly-plan lines into events. `SprintDateService` saves sprint events through the repository.
 
 ## The five standard files
 
@@ -24,7 +24,7 @@ The calendar follows the `mvc/toolchain` layout in `src/main/java/com/open/sprin
 | `CalendarEventService` | The rules: duplicates, visibility, filters, breaks. |
 | `CalendarEventTableInitializer` | Creates or upgrades the table at startup, because `ddl-auto` is `none`. |
 
-`CalendarImportMsg` sits beside them: it reads a Slack weekly plan (`Week of 10/26/2026`, then lines like `[Mon]: Sprint review` or `[Tue - Wed]: *Check-ins`) and returns the events for the service to save. `*` marks a check-in, `**` a grade, and a `•` line adds to the description above it.
+`JarvisScheduleApiRestController` sits beside them (see "Jarvis's route"), and so does `CalendarImportMsg`: it reads a Slack weekly plan (`Week of 10/26/2026`, then lines like `[Mon]: Sprint review` or `[Tue - Wed]: *Check-ins`) and returns the events for the service to save. `*` marks a check-in, `**` a grade, and a `•` line adds to the description above it.
 
 <!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
@@ -33,11 +33,13 @@ flowchart TD
         Page["Calendar page"]
         Game["CS Pathway game"]
         Slack["SlackController"]
+        Jarvis["Jarvis, in the classroom"]
     end
     subgraph ApiLayer["Calendar REST API"]
         Api["CalendarEventApiRestController"]
         InDto["Request DTOs: EventRequest, EditRequest, BreakRequest"]
         OutDto["Response DTO: EventView"]
+        JarvisApi["JarvisScheduleApiRestController"]
     end
     subgraph ServerSide["Calendar server workflow"]
         Service["CalendarEventService"]
@@ -51,6 +53,8 @@ flowchart TD
     Page -->|"JSON request"| Api
     Game -->|"POST add_events"| Api
     Slack -->|"weekly plan text"| Api
+    Jarvis -->|"one day, with X-API-Key"| JarvisApi
+    JarvisApi -->|"class events only"| Service
     Api -->|"Jackson reads the body into"| InDto
     InDto -->|"checked and copied into"| Entity
     Api -->|"delegates the rules"| Service
@@ -121,6 +125,22 @@ Every route requires a signed-in account (`/api/calendar/**` in `SecurityConfig`
 | DELETE | `/breaks/{id}` | | `{"success", "message"}` |
 
 Test them with the VS Code REST Client and [`api/calendar.http`](../api/calendar.http). It uses the same `baseUrl`, `adminUid` and `adminPassword` variables as `toolchain.http` (set in the Git-ignored `.vscode/settings.json`), writes test events in 2099, and deletes them at the end.
+
+## Jarvis's route
+
+`GET /api/jarvis/schedule?date=2026-12-14` is what Jarvis reads when someone asks "what are we doing today?". Without a date it is today at the school (`SchoolClock`). Jarvis is a device with no account, so the route is open in `SecurityConfig` and listed under `free` in `permissions.json`, and the controller checks `X-API-Key` against `jarvis.api-key` (`JARVIS_API_KEY` in `.env`, the same key as Flask's). A wrong or missing key gets 401, and so does everyone while the server has no key set.
+
+```json
+{
+  "date": "2026-12-14",
+  "breakName": "",
+  "events": [
+    { "title": "[P2] Comm Team Mentor - Lovelace", "course": "CSA", "classPeriod": "", "groupName": "OCS Comm and Cap" }
+  ]
+}
+```
+
+Jarvis says the answer out loud to the whole room, so `CalendarEventService.getClassEventsByDate` leaves out every event that belongs to one person and every appointment, and `ClassEvent` has no description. `course` is one of `courses.class-groups`, or empty when the event is for everyone. `breakName` is filled in on a break day. The route only reads.
 
 ## Persistence
 

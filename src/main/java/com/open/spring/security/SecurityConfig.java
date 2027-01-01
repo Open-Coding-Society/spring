@@ -272,6 +272,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/toolchain/sessions/*/results").permitAll()
                         // ====================================================
 
+                        // ========== JARVIS, THE CLASSROOM ASSISTANT ==========
+                        // A device with no JWT cookie. JarvisScheduleApiRestController checks its X-API-Key.
+                        .requestMatchers(HttpMethod.GET, "/api/jarvis/schedule").permitAll()
+                        // =====================================================
+
                         // ========== OCS ANALYTICS ==========
                         // OCS Analytics endpoints - require authentication to associate data with user
                         .requestMatchers("/api/ocs-analytics/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_TEACHER", "ROLE_STUDENT")
@@ -343,6 +348,7 @@ public class SecurityConfig {
         policy.put("GET /api/toolchain/terminal", "permitAll");
         policy.put("GET /api/toolchain/sessions/*/next", "permitAll");
         policy.put("POST /api/toolchain/sessions/*/results", "permitAll");
+        policy.put("GET /api/jarvis/schedule", "permitAll");
         policy.put("/api/jokes/**", "permitAll");
         policy.put("DELETE /api/pausemenu/**", "ROLE_ADMIN");
         policy.put("/api/pausemenu/**", "permitAll");
