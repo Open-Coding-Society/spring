@@ -170,8 +170,8 @@ GITHUB_API_TOKEN=your-github-token-here
 # GITHUB_API_BASE_URL=your-github-api-base-url
 GIST_TOKEN=your-github-gist-token-here
 GIST_TOKEN_ENCRYPTION_KEY=your-encryption-token
-# Bot Password
-PAGES_BOT_PASSWORD=replace-with-a-strong-local-password
+# Pages bot password (optional). It follows the same rule as the passwords above, or Spring does not start.
+# PAGES_BOT_PASSWORD=
 
 # Email Configuration (optional - overrides application.properties)
 # spring.mail.username=your-email@gmail.com
