@@ -48,7 +48,8 @@ public class GroqPageShare {
     private static final Set<Integer> MAYBE_WRITTEN = Set.of(0, 400);
     static final String TOO_LONG = "too_long";
     static final String LINE_FULL = "line_full";
-    private static final Duration MINUTE = Duration.ofMinutes(1);
+    /** Groq's minute starts when a request arrives, a moment after it was sent here. */
+    private static final Duration MINUTE = Duration.ofSeconds(65);
     private static final Duration DAY = Duration.ofDays(1);
     /** Real prompts are 3.7 to 4 characters a token, so this errs on the safe side. */
     private static final double CHARS_A_TOKEN = 3.6;

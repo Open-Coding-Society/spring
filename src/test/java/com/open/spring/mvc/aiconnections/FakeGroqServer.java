@@ -45,6 +45,8 @@ public final class FakeGroqServer implements AutoCloseable {
     /** What the model thinks and writes for each answer. */
     public int answerTokens = 1_700;
     public boolean hangs;
+    /** How much later than it was sent the next request arrives. */
+    public Duration onTheWay = Duration.ZERO;
 
     public FakeGroqServer(Clock clock) throws IOException {
         this.clock = clock;
@@ -94,7 +96,7 @@ public final class FakeGroqServer implements AutoCloseable {
     }
 
     private Reply count(JsonNode body) {
-        Instant now = clock.instant();
+        Instant now = clock.instant().plus(onTheWay);
         minute.removeIf(used -> !used.at().plus(Duration.ofMinutes(1)).isAfter(now));
         int prompt = 0;
         for (JsonNode message : body.path("messages")) prompt += message.path("content").asText().length() / 4;

@@ -183,6 +183,16 @@ class GroqPagesTest {
         assertEquals(List.of(), groq.asked);
     }
 
+    /** Groq counts a request from when it arrives, which is a little after it was sent. */
+    @Test
+    void aPageThatWaitedDoesNotArriveBeforeTheMinuteIsOver() {
+        groq.onTheWay = Duration.ofSeconds(3);
+        ask(page());
+        groq.onTheWay = Duration.ZERO;
+        ask(page());
+        assertEquals(List.of(200, 200), groq.statuses);
+    }
+
     @Test
     void aPageThatWaitedForGroqDoesNotGoThereWhenTheHouseIsBack() {
         ask(page());

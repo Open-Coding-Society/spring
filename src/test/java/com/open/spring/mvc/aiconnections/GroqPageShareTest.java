@@ -18,6 +18,9 @@ import com.open.spring.mvc.aiconnections.AiProviderClient.GroqAnswer;
 import com.open.spring.mvc.aiconnections.GroqPageShare.State;
 
 class GroqPageShareTest {
+    /** With the few seconds a request may take to reach Groq. */
+    private static final Duration MINUTE = Duration.ofSeconds(65);
+
     private final FakeHouseServer.TestClock clock = new FakeHouseServer.TestClock(Instant.parse("2027-01-04T17:00:00Z"));
     private final List<Duration> waits = new ArrayList<>();
     private Runnable meanwhile = () -> {};
@@ -70,7 +73,7 @@ class GroqPageShareTest {
         assertEquals(List.of(), waits);
         clock.advance(Duration.ofSeconds(5));
         share.ask(page(), took(4_700));
-        assertEquals(List.of(Duration.ofSeconds(50)), waits); // until the first page is a minute old
+        assertEquals(List.of(MINUTE.minusSeconds(10)), waits); // until the first page is a minute old
     }
 
     @Test
@@ -80,7 +83,7 @@ class GroqPageShareTest {
             share.ask(page(), took(4_700));
             return new GroqAnswer("{}", 4_700);
         });
-        assertEquals(List.of(Duration.ofMinutes(1)), waits);
+        assertEquals(List.of(MINUTE), waits);
     }
 
     @Test
@@ -91,7 +94,7 @@ class GroqPageShareTest {
             assertThrows(AiProviderFailure.Busy.class, () -> share.ask(page(), took(4_700)));
         };
         share.ask(page(), took(4_700));
-        assertEquals(List.of(Duration.ofMinutes(1)), waits);
+        assertEquals(List.of(MINUTE), waits);
         assertEquals("{}", share.ask(check(), took(1_300)));
     }
 
@@ -103,7 +106,7 @@ class GroqPageShareTest {
         assertEquals(null, share.refusal(brief)); // it fits beside the first
         meanwhile = () -> assertThrows(AiProviderFailure.Busy.class, () -> share.ask(brief, took(1_000)));
         share.ask(page(), took(4_700));
-        assertEquals(List.of(Duration.ofMinutes(1)), waits);
+        assertEquals(List.of(MINUTE), waits);
     }
 
     /** It is the second half of a page somebody already has. */
@@ -131,7 +134,7 @@ class GroqPageShareTest {
             clock.advance(Duration.ofSeconds(-20)); // the page wakes early
         };
         share.ask(page(), took(4_700));
-        assertEquals(List.of(Duration.ofMinutes(1), Duration.ofSeconds(20)), waits);
+        assertEquals(List.of(MINUTE, Duration.ofSeconds(20)), waits);
     }
 
     @Test
