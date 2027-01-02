@@ -23,11 +23,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.open.spring.mvc.aiconnections.GroqPageShare.State;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Answer;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Reason;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Refusal;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Started;
-import com.open.spring.mvc.uibuilder.UiBuilderAiService.State;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Writers;
 
 /** The HTTP contract of /api/ui-builder/ai; the rules are in UiBuilderAiServiceTest. */
@@ -55,15 +55,21 @@ class UiBuilderAiHttpTest {
 
     @Test
     void saysWhatCanWriteAPageForThem() throws Exception {
-        when(ai.writers(any())).thenReturn(new Writers(false, true));
+        when(ai.writers(any())).thenReturn(new Writers(false, true, null));
         mvc.perform(fromPages(get(AI)).principal(hop)).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.ownKey").value(false)).andExpect(jsonPath("$.house").value(true));
+                .andExpect(jsonPath("$.ownKey").value(false)).andExpect(jsonPath("$.house").value(true))
+                .andExpect(jsonPath("$.groq").doesNotExist());
+        record Case(State state, String word) {}
+        for (Case one : List.of(new Case(State.READY, "ready"), new Case(State.USED_UP, "used_up"), new Case(State.BUSY, "busy"))) {
+            when(ai.writers(any())).thenReturn(new Writers(false, false, one.state()));
+            mvc.perform(fromPages(get(AI)).principal(hop)).andExpect(jsonPath("$.groq").value(one.word()));
+        }
     }
 
     @Test
     void askingAnswersAtOnceWithAnIdToAskAbout() throws Exception {
-        when(ai.start(any(), eq("page"), eq("i"), eq("t"))).thenReturn(new Started(new Answer("a1", State.WRITING, null, null), null));
+        when(ai.start(any(), eq("page"), eq("i"), eq("t"), eq(false))).thenReturn(new Started(new Answer("a1", UiBuilderAiService.State.WRITING, null, null), null));
         mvc.perform(fromPages(post(PATH)).principal(hop).content(BODY))
                 .andExpect(status().isAccepted())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -72,10 +78,18 @@ class UiBuilderAiHttpTest {
                 .andExpect(jsonPath("$.answer").doesNotExist());
     }
 
+    /** An editor from before Groq says nothing about it, and gets what it always got. */
+    @Test
+    void groqMayOnlyWriteWhenTheEditorSaysItToldThem() throws Exception {
+        when(ai.start(any(), any(), any(), any(), eq(true))).thenReturn(new Started(new Answer("g1", UiBuilderAiService.State.WRITING, null, null), null));
+        mvc.perform(fromPages(post(PATH)).principal(hop).content(BODY.replace("}", ",\"groq\":true}")))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.id").value("g1"));
+    }
+
     @Test
     void anAnswerIsReadyFailedOrNotTheirs() throws Exception {
-        when(ai.find(any(), eq("a1"))).thenReturn(Optional.of(new Answer("a1", State.READY, "{}", null)));
-        when(ai.find(any(), eq("a2"))).thenReturn(Optional.of(new Answer("a2", State.FAILED, null, Reason.UNAVAILABLE)));
+        when(ai.find(any(), eq("a1"))).thenReturn(Optional.of(new Answer("a1", UiBuilderAiService.State.READY, "{}", null)));
+        when(ai.find(any(), eq("a2"))).thenReturn(Optional.of(new Answer("a2", UiBuilderAiService.State.FAILED, null, Reason.UNAVAILABLE)));
         mvc.perform(fromPages(get(PATH + "/a1")).principal(hop)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("ready")).andExpect(jsonPath("$.answer").value("{}"));
         mvc.perform(fromPages(get(PATH + "/a2")).principal(hop)).andExpect(status().isOk())
@@ -92,7 +106,7 @@ class UiBuilderAiHttpTest {
         record Case(Refusal refusal, int status, String error) {}
         for (Case one : List.of(new Case(Refusal.INVALID, 400, "invalid_ai_request"), new Case(Refusal.STILL_WRITING, 409, "ai_still_writing"),
                 new Case(Refusal.HOURLY_LIMIT, 429, "ai_hourly_limit"), new Case(Refusal.BUSY, 503, "ai_busy"))) {
-            when(ai.start(any(), any(), any(), any())).thenReturn(new Started(null, one.refusal()));
+            when(ai.start(any(), any(), any(), any(), eq(false))).thenReturn(new Started(null, one.refusal()));
             mvc.perform(fromPages(post(PATH)).principal(hop).content(BODY))
                     .andExpect(status().is(one.status())).andExpect(jsonPath("$.error").value(one.error()));
         }

@@ -96,7 +96,7 @@ class AiGradingRouterTest {
         when(school.generate(any(), eq(true), any())).thenReturn("result");
         when(client.generate(any(), any(), any())).thenThrow(new AiProviderFailure(true, "quota", 402));
         AiPrompt page = new AiPrompt(AiPrompt.Kind.JSON, "a page", 0, "", List.of(), Map.of(),
-                Duration.ofSeconds(60), 0.3, Duration.ofMinutes(8));
+                Duration.ofSeconds(60), 0.3, Duration.ofMinutes(8), 2_800);
         assertEquals("result", router.generate(page, requester, AiGradingRouter.Order.PERSONAL_THEN_HOUSE, text -> text));
         var order = inOrder(client, school);
         order.verify(client).generate(AiProvider.gemini, "personal-gemini", page);

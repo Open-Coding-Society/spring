@@ -25,9 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.open.spring.mvc.aiconnections.AiGradingRouter;
+import com.open.spring.mvc.aiconnections.AiGradingRouter.Order;
 import com.open.spring.mvc.aiconnections.AiPrompt;
 import com.open.spring.mvc.aiconnections.AiProviderFailure;
+import com.open.spring.mvc.aiconnections.GroqPageShare;
 import com.open.spring.mvc.person.Person;
 import com.open.spring.mvc.person.PersonJpaRepository;
 import com.open.spring.mvc.uibuilder.UiBuilderPageService.Caller;
@@ -38,8 +41,10 @@ import jakarta.annotation.PreDestroy;
  * Build with AI: asks the AI for a page on a background thread, because an answer can take longer
  * than the 60 seconds nginx keeps a request open. The editor starts one, then asks how it is going.
  *
- * <p>The person's own key writes it, or the house model does. The school's Gemini and Groq keys are
- * never used: somebody pays for them, and a page is a long answer that students ask for often.
+ * <p>The person's own key writes it, or the house model does. While the house is out of service a small
+ * share of the school's Groq key does ({@link GroqPageShare}), when the page told the person so: Groq is
+ * an outside company. The school's Gemini key is never used: somebody pays for it, and a page is a long
+ * answer that students ask for often.
  *
  * <p>Pages sends the instructions (its own data file describes the blocks, so Spring keeps no second
  * copy) and the student's notes; both are capped, and SCHOOL_RULES always goes first. The answer is
@@ -50,15 +55,20 @@ import jakarta.annotation.PreDestroy;
 @Service
 public class UiBuilderAiService {
 
-    /** What an answer is for, and the key it must hold for the next provider not to be tried. */
+    /**
+     * What an answer is for, the key it must hold for the next provider not to be tried, and the most
+     * tokens Groq may think and write for it. Real pages took 700 to 1,600 and a check under 50, before thinking.
+     */
     public enum Kind {
-        PAGE("\"sections\""),
-        CHECK("\"made_up\"");
+        PAGE("\"sections\"", 2_800),
+        CHECK("\"made_up\"", 1_000);
 
         private final String key;
+        private final int answerTokens;
 
-        Kind(String key) {
+        Kind(String key, int answerTokens) {
             this.key = key;
+            this.answerTokens = answerTokens;
         }
 
         static Optional<Kind> of(String name) {
@@ -73,14 +83,20 @@ public class UiBuilderAiService {
 
     public enum State { WRITING, READY, FAILED }
 
-    /** Why there is no answer: DECLINED by the AI, UNAVAILABLE (no provider could), UNREADABLE (not a page). */
-    public enum Reason { DECLINED, UNAVAILABLE, UNREADABLE }
+    /**
+     * Why there is no answer: DECLINED by the AI, UNAVAILABLE (no provider could), UNREADABLE (not a page),
+     * TOO_LONG (more than the last one takes at once, so asking again won't help).
+     */
+    public enum Reason { DECLINED, UNAVAILABLE, UNREADABLE, TOO_LONG }
 
     /** One request as its owner sees it. answer is set when READY, reason when FAILED. */
     public record Answer(String id, State state, String answer, Reason reason) {}
 
-    /** What can write a page for somebody: a key they saved in their Profile, the house model, both or neither. */
-    public record Writers(boolean ownKey, boolean house) {}
+    /**
+     * What can write a page for somebody: a key they saved in their Profile, the house model, and what the
+     * school's Groq key can do when neither answers (null, and left out, while it isn't offered).
+     */
+    public record Writers(boolean ownKey, boolean house, @JsonInclude(JsonInclude.Include.NON_NULL) GroqPageShare.State groq) {}
 
     public enum Refusal { INVALID, STILL_WRITING, HOURLY_LIMIT, BUSY }
 
@@ -97,6 +113,7 @@ public class UiBuilderAiService {
     private static final Duration PROVIDER_TIMEOUT = Duration.ofSeconds(60);
     /** The house model writes a whole page slowly, so it gets minutes. Running out of them is not held against it. */
     private static final Duration HOUSE_TIMEOUT = Duration.ofMinutes(8);
+    private static final int TOO_LARGE = 413;
     private static final int WRITERS = 4;
     private static final int WAITING = 20;
 
@@ -162,11 +179,14 @@ public class UiBuilderAiService {
     /** What would write a page for the caller now, so the editor can say how long it takes. */
     public Writers writers(Caller caller) {
         Person person = people.findById(caller.personId()).orElse(null);
-        return new Writers(router.hasPersonalCredential(person), router.houseAvailable());
+        return new Writers(router.hasPersonalCredential(person), router.houseAvailable(), router.groqForPages());
     }
 
-    /** Starts one answer. A person has one at a time, and PER_HOUR of them an hour. */
-    public synchronized Started start(Caller caller, String kindName, String instructions, String text) {
+    /**
+     * Starts one answer. A person has one at a time, and PER_HOUR of them an hour. groqToo: their page told
+     * them Groq may write it.
+     */
+    public synchronized Started start(Caller caller, String kindName, String instructions, String text, boolean groqToo) {
         Kind kind = Kind.of(kindName).orElse(null);
         if (kind == null || !fits(instructions, MAX_INSTRUCTIONS) || !fits(text, MAX_TEXT)) {
             return new Started(null, Refusal.INVALID);
@@ -182,10 +202,10 @@ public class UiBuilderAiService {
         }
         Job job = new Job(caller.personId(), now, writers(caller).ownKey() ? ownKeyQueue : houseQueue);
         AiPrompt prompt = new AiPrompt(AiPrompt.Kind.JSON, text.strip(), 0, SCHOOL_RULES + instructions.strip(),
-                List.of(), Map.of(), PROVIDER_TIMEOUT, 0.3, HOUSE_TIMEOUT);
+                List.of(), Map.of(), PROVIDER_TIMEOUT, 0.3, HOUSE_TIMEOUT, kind.answerTokens);
         jobs.put(job.id, job);
         try {
-            job.work = job.queue.submit(() -> write(job, kind, prompt));
+            job.work = job.queue.submit(() -> write(job, kind, prompt, groqToo ? Order.PERSONAL_HOUSE_THEN_GROQ : Order.PERSONAL_THEN_HOUSE));
         } catch (RejectedExecutionException full) {
             jobs.remove(job.id);
             return new Started(null, Refusal.BUSY);
@@ -238,18 +258,19 @@ public class UiBuilderAiService {
         houseQueue.shutdownNow();
     }
 
-    private void write(Job job, Kind kind, AiPrompt prompt) {
+    private void write(Job job, Kind kind, AiPrompt prompt, Order order) {
         // AiGradingRouter puts this id in its log lines, where a grading request has its submission's.
         MDC.put("aiSubmissionId", "ui-builder-" + kind.name().toLowerCase(Locale.ROOT) + ":" + job.personId);
         Answer view;
         try {
             // Never null: without a requester the router would use the school's keys.
             Person person = people.findById(job.personId).orElseThrow();
-            String answer = router.generate(prompt, person, AiGradingRouter.Order.PERSONAL_THEN_HOUSE, reply -> read(kind, reply));
+            String answer = router.generate(prompt, person, order, reply -> read(kind, reply));
             view = new Answer(job.id, State.READY, answer, null);
         } catch (AiProviderFailure failure) {
             Reason reason = failure instanceof AiProviderFailure.InvalidAnswer ? Reason.UNREADABLE
-                    : failure.isOperational() ? Reason.UNAVAILABLE : Reason.DECLINED;
+                    : !failure.isOperational() ? Reason.DECLINED
+                    : failure.getHttpStatus() == TOO_LARGE ? Reason.TOO_LONG : Reason.UNAVAILABLE;
             view = new Answer(job.id, State.FAILED, null, reason);
         } catch (RuntimeException unexpected) {
             logger.warn("UI Builder AI request failed person={} type={}", job.personId, unexpected.getClass().getSimpleName());

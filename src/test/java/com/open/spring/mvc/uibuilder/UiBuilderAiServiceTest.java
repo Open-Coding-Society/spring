@@ -74,7 +74,7 @@ class UiBuilderAiServiceTest {
     }
 
     private Answer start(Caller who) {
-        Started started = ai.start(who, "page", "Answer with JSON.", "A page for our flood app");
+        Started started = ai.start(who, "page", "Answer with JSON.", "A page for our flood app", false);
         assertNull(started.refusal());
         return started.answer();
     }
@@ -113,7 +113,7 @@ class UiBuilderAiServiceTest {
     void withoutTheirOwnKeyTheHouseWritesAndNeverTheSchoolsKeys() {
         when(provider.client.isConfigured(any())).thenReturn(true);
         when(provider.connections.credential(anyLong(), any())).thenReturn(Optional.empty());
-        assertEquals(new Writers(false, false), ai.writers(hop));
+        assertEquals(new Writers(false, false, null), ai.writers(hop));
         String id = start(hop).id();
         assertTrue(writers.waiting.isEmpty()); // it waits in the house's line, not with the fast ones
         houseWriters.runAll();
@@ -121,7 +121,7 @@ class UiBuilderAiServiceTest {
 
         when(house.isAvailable()).thenReturn(true);
         when(house.generate(any(), eq(true), any())).thenReturn(PAGE);
-        assertEquals(new Writers(false, true), ai.writers(hop));
+        assertEquals(new Writers(false, true, null), ai.writers(hop));
         id = start(hop).id();
         houseWriters.runAll();
         assertEquals(PAGE, ai.find(hop, id).orElseThrow().answer());
@@ -133,7 +133,7 @@ class UiBuilderAiServiceTest {
         provider.fail(new AiProviderFailure(true, "quota", 429));
         when(house.isAvailable()).thenReturn(true);
         when(house.generate(any(), eq(true), any())).thenReturn(PAGE);
-        assertEquals(new Writers(true, true), ai.writers(hop));
+        assertEquals(new Writers(true, true, null), ai.writers(hop));
         assertEquals(PAGE, finished(hop).answer());
         verify(provider.client, never()).generate(any(), eq("school-gemini"), any());
     }
@@ -169,11 +169,11 @@ class UiBuilderAiServiceTest {
     @Test
     void aCheckNeedsItsOwnKey() {
         provider.reply("{\"made_up\":[3]}");
-        String id = ai.start(hop, "check", "List the numbers.", "1. We won.").answer().id();
+        String id = ai.start(hop, "check", "List the numbers.", "1. We won.", false).answer().id();
         writers.runAll();
         assertEquals("{\"made_up\":[3]}", ai.find(hop, id).orElseThrow().answer());
         provider.reply(PAGE);
-        id = ai.start(hop, "check", "List the numbers.", "1. We won.").answer().id();
+        id = ai.start(hop, "check", "List the numbers.", "1. We won.", false).answer().id();
         writers.runAll();
         assertEquals(Reason.UNREADABLE, ai.find(hop, id).orElseThrow().reason());
     }
@@ -193,10 +193,10 @@ class UiBuilderAiServiceTest {
     @Test
     void onePageAtATimeForEachPerson() {
         start(hop);
-        assertEquals(Refusal.STILL_WRITING, ai.start(hop, "page", "i", "t").refusal());
-        assertNull(ai.start(ada, "page", "i", "t").refusal());
+        assertEquals(Refusal.STILL_WRITING, ai.start(hop, "page", "i", "t", false).refusal());
+        assertNull(ai.start(ada, "page", "i", "t", false).refusal());
         writers.runAll();
-        assertNull(ai.start(hop, "page", "i", "t").refusal());
+        assertNull(ai.start(hop, "page", "i", "t", false).refusal());
     }
 
     @Test
@@ -223,10 +223,10 @@ class UiBuilderAiServiceTest {
             one.submit(() -> { busy.countDown(); done.await(); return null; });
             assertTrue(busy.await(5, TimeUnit.SECONDS));
             UiBuilderAiService small = new UiBuilderAiService(router, store.people, Clock.systemUTC(), one, houseWriters);
-            String waiting = small.start(hop, "page", "Answer with JSON.", "A page").answer().id();
-            assertEquals(Refusal.BUSY, small.start(ada, "page", "Answer with JSON.", "A page").refusal());
+            String waiting = small.start(hop, "page", "Answer with JSON.", "A page", false).answer().id();
+            assertEquals(Refusal.BUSY, small.start(ada, "page", "Answer with JSON.", "A page", false).refusal());
             assertTrue(small.cancel(hop, waiting));
-            assertNull(small.start(ada, "page", "Answer with JSON.", "A page").refusal());
+            assertNull(small.start(ada, "page", "Answer with JSON.", "A page", false).refusal());
         } finally {
             done.countDown();
             one.shutdownNow();
@@ -240,7 +240,7 @@ class UiBuilderAiServiceTest {
         assertTrue(ai.find(hop, id).isEmpty());
         writers.runAll();
         verify(provider.client, never()).generate(any(), any(), any());
-        assertNull(ai.start(hop, "page", "i", "t").refusal());
+        assertNull(ai.start(hop, "page", "i", "t", false).refusal());
     }
 
     @Test
@@ -248,7 +248,7 @@ class UiBuilderAiServiceTest {
         for (int i = 0; i < UiBuilderAiService.PER_HOUR; i++) {
             assertEquals(State.READY, finished(hop).state());
         }
-        assertEquals(Refusal.HOURLY_LIMIT, ai.start(hop, "page", "i", "t").refusal());
+        assertEquals(Refusal.HOURLY_LIMIT, ai.start(hop, "page", "i", "t", false).refusal());
         assertEquals(State.READY, finished(ada).state());
         now = now.plus(Duration.ofMinutes(61));
         assertEquals(State.READY, finished(hop).state());
@@ -264,21 +264,21 @@ class UiBuilderAiServiceTest {
 
     @Test
     void refusesWhatIsMissingUnknownOrTooLong() {
-        assertEquals(Refusal.INVALID, ai.start(hop, "poem", "i", "t").refusal());
-        assertEquals(Refusal.INVALID, ai.start(hop, null, "i", "t").refusal());
-        assertEquals(Refusal.INVALID, ai.start(hop, "page", " ", "t").refusal());
-        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", null).refusal());
-        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i".repeat(UiBuilderAiService.MAX_INSTRUCTIONS + 1), "t").refusal());
-        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", "t".repeat(UiBuilderAiService.MAX_TEXT + 1)).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "poem", "i", "t", false).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, null, "i", "t", false).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", " ", "t", false).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", null, false).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i".repeat(UiBuilderAiService.MAX_INSTRUCTIONS + 1), "t", false).refusal());
+        assertEquals(Refusal.INVALID, ai.start(hop, "page", "i", "t".repeat(UiBuilderAiService.MAX_TEXT + 1), false).refusal());
         assertTrue(writers.waiting.isEmpty());
     }
 
     @Test
     void aFullQueueIsBusyAndCostsNothing() {
         writers.full = true;
-        assertEquals(Refusal.BUSY, ai.start(hop, "page", "i", "t").refusal());
+        assertEquals(Refusal.BUSY, ai.start(hop, "page", "i", "t", false).refusal());
         writers.full = false;
-        assertNull(ai.start(hop, "page", "i", "t").refusal());
+        assertNull(ai.start(hop, "page", "i", "t", false).refusal());
     }
 
     @Test

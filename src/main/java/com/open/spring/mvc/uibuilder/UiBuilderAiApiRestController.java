@@ -35,8 +35,11 @@ import jakarta.servlet.http.HttpServletRequest;
 @PreAuthorize("isAuthenticated()")
 public class UiBuilderAiApiRestController {
 
-    /** DTO for POST. kind is "page" or "check"; text is the student's notes, or the page to change or check. */
-    public record AskRequest(String kind, String instructions, String text) {}
+    /**
+     * DTO for POST. kind is "page" or "check"; text is the student's notes, or the page to change or check.
+     * groq is true when the editor told the student that Groq may write it; an older editor leaves it out.
+     */
+    public record AskRequest(String kind, String instructions, String text, Boolean groq) {}
 
     /** DTO for an answer: state is writing, ready (with answer) or failed (with reason). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -68,7 +71,7 @@ public class UiBuilderAiApiRestController {
     @PostMapping("/answers")
     public ResponseEntity<AnswerView> ask(@RequestBody AskRequest body, Authentication authentication, HttpServletRequest request) {
         Caller caller = signedIn(authentication, request);
-        Started started = ai.start(caller, body.kind(), body.instructions(), body.text());
+        Started started = ai.start(caller, body.kind(), body.instructions(), body.text(), Boolean.TRUE.equals(body.groq()));
         if (started.refusal() != null) {
             throw refused(started.refusal());
         }

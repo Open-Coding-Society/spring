@@ -33,15 +33,19 @@ public class AiGradingRouter {
     private static final List<Step> PERSONAL = List.of(
             new Step(Source.PERSONAL, AiProvider.gemini),
             new Step(Source.PERSONAL, AiProvider.groq));
-    private static final List<Step> SCHOOL = List.of(
-            new Step(Source.HOUSE, null),
-            new Step(Source.SYSTEM, AiProvider.gemini),
-            new Step(Source.SYSTEM, AiProvider.groq));
+    private static final Step HOUSE = new Step(Source.HOUSE, null);
+    private static final Step SYSTEM_GROQ = new Step(Source.SYSTEM, AiProvider.groq);
+    private static final List<Step> SCHOOL = List.of(HOUSE, new Step(Source.SYSTEM, AiProvider.gemini), SYSTEM_GROQ);
 
     public enum Order {
         PERSONAL_FIRST("live", PERSONAL, SCHOOL),
         /** A whole page (UI Builder): the person's own key or the house, never a key the school pays for. */
-        PERSONAL_THEN_HOUSE("personal_then_house", PERSONAL, SCHOOL.subList(0, 1)),
+        PERSONAL_THEN_HOUSE("personal_then_house", PERSONAL, List.of(HOUSE)),
+        /**
+         * The same, and the school's Groq key while the house is out of service, as far as
+         * {@link GroqPageShare} goes. Never the school's Gemini key.
+         */
+        PERSONAL_HOUSE_THEN_GROQ("personal_house_then_groq", PERSONAL, List.of(HOUSE, SYSTEM_GROQ)),
         SCHOOL_FIRST("school_first", SCHOOL, PERSONAL),
         /** A submit during the night window: the house is busy with the night run, which grades any failure. */
         PERSONAL_ONLY("personal_only", PERSONAL, List.of());
@@ -58,16 +62,19 @@ public class AiGradingRouter {
     private final AiConnectionService connections;
     private final AiProviderClient client;
     private final AiHouseModelClient house;
+    private final GroqPageShare groqPages;
     private final String systemGeminiKey;
     private final String systemGroqKey;
 
     @Autowired
     public AiGradingRouter(AiConnectionService connections, AiProviderClient client, AiHouseModelClient house,
+            GroqPageShare groqPages,
             @Value("${gemini.api.key:}") String systemGeminiKey,
             @Value("${groq.api.key:${GROQ_API_KEY:}}") String systemGroqKey) {
         this.connections = connections;
         this.client = client;
         this.house = house;
+        this.groqPages = groqPages;
         this.systemGeminiKey = systemGeminiKey;
         this.systemGroqKey = systemGroqKey;
     }
@@ -77,9 +84,25 @@ public class AiGradingRouter {
         this(connections, client, null, systemGeminiKey, systemGroqKey);
     }
 
+    /** A router that writes no pages with the school's Groq key. */
+    public AiGradingRouter(AiConnectionService connections, AiProviderClient client, AiHouseModelClient house,
+            String systemGeminiKey, String systemGroqKey) {
+        this(connections, client, house, null, systemGeminiKey, systemGroqKey);
+    }
+
     /** True when a house model is set up and in service. Sends nothing. */
     public boolean houseAvailable() {
         return house != null && house.isAvailable();
+    }
+
+    /**
+     * What the school's Groq key can do for a page now. Null when it isn't offered: the house is in
+     * service, there is no key, or the fallback is turned off. Sends nothing.
+     */
+    public GroqPageShare.State groqForPages() {
+        boolean offered = groqPages != null && groqPages.isOn() && client.isConfigured(AiProvider.groq)
+                && systemGroqKey != null && !systemGroqKey.isBlank();
+        return offered && !houseAvailable() ? groqPages.state() : null;
     }
 
     /** Synchronous requests only. Neither a target UID nor a submitted profile selects the keys. */
@@ -118,6 +141,9 @@ public class AiGradingRouter {
         String submission = MDC.get("aiSubmissionId");
         String context = submission == null ? "task=" + task : "submission=" + submission;
         Long requesterId = requester == null ? null : requester.getId();
+        if (requesterId == null && order == Order.PERSONAL_HOUSE_THEN_GROQ) {
+            throw new IllegalArgumentException("A page is written for the person who asked for it.");
+        }
         String mode = requesterId == null ? "system" : order.mode;
         Route route = new Route("task=" + task + (submission == null ? "" : " submission=" + submission)
                 + " mode=" + mode);
@@ -139,27 +165,33 @@ public class AiGradingRouter {
                 }
                 // Only a single task someone is waiting on gets the prompt's own budget; batches and
                 // scans give the house model its configured timeout.
-                boolean interactive = requester != null && (order == Order.PERSONAL_FIRST || order == Order.PERSONAL_THEN_HOUSE);
+                boolean interactive = requester != null && (order == Order.PERSONAL_FIRST
+                        || order == Order.PERSONAL_THEN_HOUSE || order == Order.PERSONAL_HOUSE_THEN_GROQ);
                 request = () -> house.generate(prompt.forHouse(), interactive, reply -> readAnswer.apply(reply.text()));
             } else {
                 boolean configured = client.isConfigured(provider);
                 String key = configured ? credential(step, requesterId) : null;
                 GroqOutputBudget budget = provider == AiProvider.groq && prompt.kind() == AiPrompt.Kind.GRADING
                         ? GroqOutputBudget.forHackCount(prompt.hackCount()) : null;
+                boolean shared = order == Order.PERSONAL_HOUSE_THEN_GROQ && step == SYSTEM_GROQ;
+                String refusal = shared ? pageRefusal(prompt) : null;
                 String skip = !configured ? "model_unconfigured"
                         : key == null || key.isBlank() ? "key_missing"
+                        : refusal != null ? refusal
                         : budget != null && !budget.fits() ? "output_budget_exceeded"
                         : key.equals(attempted.put(provider, key)) ? "duplicate_credential" : null;
                 if (skip != null) {
                     route.skipped(step, skip);
                     logger.debug("AI provider skipped {} {} reason={}", context, target, skip);
+                    if (GroqPageShare.TOO_LONG.equals(skip)) last = new AiProviderFailure(true, "The page is too long for Groq.", 413);
                     continue;
                 }
                 if (budget != null) {
                     logger.debug("AI provider budget {} {} tokens={} compact={}",
                             context, target, budget.maxCompletionTokens(), budget.compact());
                 }
-                request = () -> readAnswer.apply(client.generate(provider, key, prompt));
+                request = shared ? () -> readAnswer.apply(groqPages.ask(prompt, () -> client.askGroq(key, prompt)))
+                        : () -> readAnswer.apply(client.generate(provider, key, prompt));
             }
             long started = System.nanoTime();
             logger.debug("AI provider request started {} {}", context, target);
@@ -241,6 +273,12 @@ public class AiGradingRouter {
         private static long elapsedMs(long since) {
             return (System.nanoTime() - since) / 1_000_000;
         }
+    }
+
+    /** Why the school's Groq key doesn't write this page, or null. */
+    private String pageRefusal(AiPrompt prompt) {
+        if (houseAvailable()) return "house_in_service";
+        return groqPages == null || !groqPages.isOn() ? "turned_off" : groqPages.refusal(prompt);
     }
 
     private String credential(Step step, Long requesterId) {
