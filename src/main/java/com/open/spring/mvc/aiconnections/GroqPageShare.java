@@ -44,8 +44,10 @@ public class GroqPageShare {
     /** After a refusal: grading needs the key, or the key itself doesn't work. */
     static final Duration REST = Duration.ofMinutes(10);
     private static final Set<Integer> REFUSALS = Set.of(401, 402, 403, 429);
-    private static final int TOO_LARGE = 413;
+    /** The status of a failure without an answer: Groq may have written the page all the same, and counts it then. */
+    private static final int NO_ANSWER = 0;
     static final String TOO_LONG = "too_long";
+    static final String LINE_FULL = "line_full";
     private static final Duration MINUTE = Duration.ofMinutes(1);
     private static final Duration DAY = Duration.ofDays(1);
     /** Real prompts are 3.7 to 4 characters a token, so this errs on the safe side. */
@@ -53,7 +55,7 @@ public class GroqPageShare {
     /** What Groq adds around the messages. */
     private static final int WRAPPING = 100;
 
-    /** One request: when it goes out, and its tokens. What it may take until the answer says what it took. */
+    /** One request: when it went out, and its tokens. What it may take until the answer says what it took. */
     private static final class Spend {
         private final Instant at;
         private int tokens;
@@ -71,6 +73,8 @@ public class GroqPageShare {
     private final Pause pause;
     private final Deque<Spend> spends = new ArrayDeque<>();
     private Instant restsUntil = Instant.MIN;
+    /** One request at a time waits for room. A second one would wait minutes, so it isn't sent. */
+    private boolean someoneWaits;
 
     @Autowired
     public GroqPageShare(@Value("${ui-builder.ai.groq.enabled}") boolean on,
@@ -102,6 +106,11 @@ public class GroqPageShare {
     /** Why this request won't be sent, in a word for the log, or null when it may be. */
     synchronized String refusal(AiPrompt prompt) {
         int tokens = mostTokens(prompt);
+        String refusal = refusal(tokens);
+        return refusal == null && someoneWaits && untilRoom(tokens).isPositive() ? LINE_FULL : refusal;
+    }
+
+    private String refusal(int tokens) {
         return tokens > TOKENS_A_MINUTE ? TOO_LONG
                 : isResting() ? "resting"
                 : fitsToday(tokens, 1) ? null : "share_used_up";
@@ -109,9 +118,8 @@ public class GroqPageShare {
 
     /** Sends one request when the minute has room for it, and counts what it took. */
     String ask(AiPrompt prompt, Supplier<GroqAnswer> request) {
-        Spend spend = reserve(mostTokens(prompt));
+        Spend spend = takeTurn(prompt);
         try {
-            waitFor(spend);
             GroqAnswer answer = request.get();
             settle(spend, answer.tokens());
             return answer.text();
@@ -119,40 +127,78 @@ public class GroqPageShare {
             if (REFUSALS.contains(failure.getHttpStatus())) {
                 rest();
             }
-            if (REFUSALS.contains(failure.getHttpStatus()) || failure.getHttpStatus() == TOO_LARGE) {
-                forget(spend);
+            if (failure.getHttpStatus() != NO_ANSWER) {
+                forget(spend); // an error page costs no tokens
             }
             throw failure;
         }
     }
 
-    private void waitFor(Spend spend) {
-        Duration wait = Duration.between(clock.instant(), spend.at);
-        if (!wait.isPositive()) {
-            return;
+    /** Counts the request and returns when it may go out: now, or once the minute has room for it. */
+    private Spend takeTurn(AiPrompt prompt) {
+        int tokens = mostTokens(prompt);
+        Duration wait;
+        synchronized (this) {
+            stopIf(refusal(prompt));
+            wait = untilRoom(tokens);
+            if (!wait.isPositive()) {
+                return spend(tokens);
+            }
+            someoneWaits = true;
         }
         try {
-            pause.sleep(wait);
+            while (true) {
+                pause.sleep(wait);
+                synchronized (this) {
+                    // A shorter request may have gone first, or Groq may have said no, while this one waited.
+                    stopIf(refusal(tokens));
+                    wait = untilRoom(tokens);
+                    if (!wait.isPositive()) {
+                        return spend(tokens);
+                    }
+                }
+            }
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
-            forget(spend);
             throw new AiProviderFailure(false, "The AI request was interrupted.");
+        } finally {
+            synchronized (this) {
+                someoneWaits = false;
+            }
         }
     }
 
-    /** A place for this many tokens at the first moment the minute before it has room. */
-    private synchronized Spend reserve(int tokens) {
-        Instant at = clock.instant();
+    private static void stopIf(String refusal) {
+        if (LINE_FULL.equals(refusal)) {
+            throw new AiProviderFailure.Busy("Another page is waiting for Groq.");
+        }
+        if (refusal != null) {
+            throw new AiProviderFailure(true, "The school's Groq key can't write a page now.");
+        }
+    }
+
+    private Spend spend(int tokens) {
+        Spend spend = new Spend(clock.instant(), tokens);
+        spends.addLast(spend);
+        return spend;
+    }
+
+    /** How long until the minute before has room for this many tokens. */
+    private Duration untilRoom(int tokens) {
+        Instant now = clock.instant();
+        int used = tokensIn(MINUTE, now);
+        Instant room = now;
         for (Spend earlier : spends) {
-            if (tokensIn(MINUTE, at) + tokens <= TOKENS_A_MINUTE) {
+            if (used + tokens <= TOKENS_A_MINUTE) {
                 break;
             }
             Instant gone = earlier.at.plus(MINUTE);
-            at = gone.isAfter(at) ? gone : at;
+            if (gone.isAfter(now)) {
+                used -= earlier.tokens;
+                room = gone;
+            }
         }
-        Spend spend = new Spend(at, tokens);
-        spends.addLast(spend);
-        return spend;
+        return Duration.between(now, room);
     }
 
     private synchronized void settle(Spend spend, int tokens) {

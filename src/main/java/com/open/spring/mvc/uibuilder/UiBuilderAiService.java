@@ -57,7 +57,8 @@ public class UiBuilderAiService {
 
     /**
      * What an answer is for, the key it must hold for the next provider not to be tried, and the most
-     * tokens Groq may think and write for it. Real pages took 700 to 1,600 and a check under 50, before thinking.
+     * tokens the school's Groq key may think and write for it. Real pages took 700 to 1,600 and a check
+     * under 50, before thinking.
      */
     public enum Kind {
         PAGE("\"sections\"", 2_800),
@@ -85,9 +86,9 @@ public class UiBuilderAiService {
 
     /**
      * Why there is no answer: DECLINED by the AI, UNAVAILABLE (no provider could), UNREADABLE (not a page),
-     * TOO_LONG (more than the last one takes at once, so asking again won't help).
+     * TOO_LONG (more than the last one takes at once, so asking again won't help), BUSY (others wait already).
      */
-    public enum Reason { DECLINED, UNAVAILABLE, UNREADABLE, TOO_LONG }
+    public enum Reason { DECLINED, UNAVAILABLE, UNREADABLE, TOO_LONG, BUSY }
 
     /** One request as its owner sees it. answer is set when READY, reason when FAILED. */
     public record Answer(String id, State state, String answer, Reason reason) {}
@@ -269,6 +270,7 @@ public class UiBuilderAiService {
             view = new Answer(job.id, State.READY, answer, null);
         } catch (AiProviderFailure failure) {
             Reason reason = failure instanceof AiProviderFailure.InvalidAnswer ? Reason.UNREADABLE
+                    : failure instanceof AiProviderFailure.Busy ? Reason.BUSY
                     : !failure.isOperational() ? Reason.DECLINED
                     : failure.getHttpStatus() == TOO_LARGE ? Reason.TOO_LONG : Reason.UNAVAILABLE;
             view = new Answer(job.id, State.FAILED, null, reason);

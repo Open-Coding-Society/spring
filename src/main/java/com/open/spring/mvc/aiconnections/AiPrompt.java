@@ -8,7 +8,7 @@ import java.time.Duration;
 /**
  * A text-generation request, independent of the provider and of whose credentials may be used.
  * houseTimeout is how long somebody waits for the house model, when that isn't timeout.
- * answerTokens is the most Groq may think and write for it; 0 leaves that to the kind of prompt.
+ * answerTokens is the most the school's Groq key may think and write for a page; 0 for everything else.
  */
 public record AiPrompt(Kind kind, String text, int hackCount, String instruction, List<Turn> history,
         Map<String, Object> responseSchema, Duration timeout, Double temperature, Duration houseTimeout,

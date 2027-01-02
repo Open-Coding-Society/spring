@@ -107,14 +107,21 @@ public class AiProviderClient {
     /** An answer and the tokens Groq counted for it, prompt and thinking included; 0 when it doesn't say. */
     record GroqAnswer(String text, int tokens) {}
 
-    GroqAnswer askGroq(String key, AiPrompt prompt) {
-        JsonNode reply = send(AiProvider.groq, key, groqChatUrl, groqBody(prompt), prompt.timeout());
+    /** With the school's key: thinks little, and writes no more than the prompt's answerTokens. */
+    GroqAnswer askGroqForPage(String key, AiPrompt prompt) {
+        Map<String, Object> body = groqBody(prompt);
+        body.put("max_completion_tokens", prompt.answerTokens());
+        // Thinking comes out of the same tokens. Other models refuse this setting.
+        if (groqModel.startsWith("openai/gpt-oss")) body.put("reasoning_effort", "low");
+        JsonNode reply = send(AiProvider.groq, key, groqChatUrl, body, prompt.timeout());
         return new GroqAnswer(AiAnswer.chatText(reply), reply.path("usage").path("total_tokens").asInt());
     }
 
     public String generate(AiProvider provider, String key, AiPrompt prompt) {
         if (!isConfigured(provider)) throw new AiProviderFailure(true, "AI provider model is not configured.");
-        if (provider == AiProvider.groq) return askGroq(key, prompt).text();
+        if (provider == AiProvider.groq) {
+            return AiAnswer.chatText(send(provider, key, groqChatUrl, groqBody(prompt), prompt.timeout()));
+        }
         Map<String, Object> body = geminiBody(prompt);
         boolean rubric = prompt.kind() == AiPrompt.Kind.RUBRIC;
         try {
@@ -144,10 +151,6 @@ public class AiProviderClient {
             }
         } else if (prompt.kind() == AiPrompt.Kind.RUBRIC) {
             body.put("max_completion_tokens", GroqOutputBudget.CEILING);
-        } else if (prompt.answerTokens() > 0) {
-            body.put("max_completion_tokens", prompt.answerTokens());
-            // Thinking comes out of the same tokens. Other models refuse this setting.
-            if (groqModel.startsWith("openai/gpt-oss")) body.put("reasoning_effort", "low");
         }
         body.put("messages", prompt.messages(instruction));
         return body;

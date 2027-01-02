@@ -27,6 +27,13 @@ public class AiProviderFailure extends RuntimeException {
         }
     }
 
+    /** Somebody else's request is waiting for the same key: this one may be asked again in a few minutes. */
+    public static final class Busy extends AiProviderFailure {
+        public Busy(String message) {
+            super(true, message);
+        }
+    }
+
     /** A request format problem, distinct from both explicit policy refusals and capacity limits. */
     static final class RejectedRequest extends AiProviderFailure {
         RejectedRequest(int status, boolean unsupportedFormat) {

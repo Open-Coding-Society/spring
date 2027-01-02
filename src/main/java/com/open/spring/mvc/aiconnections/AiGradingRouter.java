@@ -184,13 +184,14 @@ public class AiGradingRouter {
                     route.skipped(step, skip);
                     logger.debug("AI provider skipped {} {} reason={}", context, target, skip);
                     if (GroqPageShare.TOO_LONG.equals(skip)) last = new AiProviderFailure(true, "The page is too long for Groq.", 413);
+                    if (GroqPageShare.LINE_FULL.equals(skip)) last = new AiProviderFailure.Busy("Another page is waiting for Groq.");
                     continue;
                 }
                 if (budget != null) {
                     logger.debug("AI provider budget {} {} tokens={} compact={}",
                             context, target, budget.maxCompletionTokens(), budget.compact());
                 }
-                request = shared ? () -> readAnswer.apply(groqPages.ask(prompt, () -> client.askGroq(key, prompt)))
+                request = shared ? () -> readAnswer.apply(groqPages.ask(prompt, () -> writeWhileHouseIsOut(key, prompt)))
                         : () -> readAnswer.apply(client.generate(provider, key, prompt));
             }
             long started = System.nanoTime();
@@ -217,7 +218,7 @@ public class AiGradingRouter {
             }
         }
         route.stopped("exhausted");
-        if (last instanceof AiProviderFailure.InvalidAnswer) throw last;
+        if (last instanceof AiProviderFailure.InvalidAnswer || last instanceof AiProviderFailure.Busy) throw last;
         throw new AiProviderFailure(true, switch (prompt.kind()) {
             case GRADING -> "No configured AI credential could complete grading. Your submission remains saved for review.";
             case RUBRIC -> "No configured AI provider could generate the rubric.";
@@ -279,6 +280,12 @@ public class AiGradingRouter {
     private String pageRefusal(AiPrompt prompt) {
         if (houseAvailable()) return "house_in_service";
         return groqPages == null || !groqPages.isOn() ? "turned_off" : groqPages.refusal(prompt);
+    }
+
+    /** The page may have waited a minute for its turn, and the house may be back by then. */
+    private AiProviderClient.GroqAnswer writeWhileHouseIsOut(String key, AiPrompt prompt) {
+        if (houseAvailable()) throw new AiProviderFailure(true, "The house is back in service.");
+        return client.askGroqForPage(key, prompt);
     }
 
     private String credential(Step step, Long requesterId) {

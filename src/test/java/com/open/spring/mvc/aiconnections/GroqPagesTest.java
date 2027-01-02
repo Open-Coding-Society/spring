@@ -48,6 +48,7 @@ class GroqPagesTest {
     private HttpServer gemini;
     private AiProviderClient client;
     private AiGradingRouter router;
+    private Runnable meanwhile = () -> {};
 
     @BeforeEach
     void setUp() throws Exception {
@@ -78,7 +79,10 @@ class GroqPagesTest {
     }
 
     private AiGradingRouter router(boolean on, String groqKey, int tokensADay) {
-        GroqPageShare share = new GroqPageShare(on, tokensADay, 20, clock, clock::advance);
+        GroqPageShare share = new GroqPageShare(on, tokensADay, 20, clock, wait -> {
+            meanwhile.run();
+            clock.advance(wait);
+        });
         return new AiGradingRouter(connections, client, house, share, "school-gemini", groqKey);
     }
 
@@ -177,6 +181,31 @@ class GroqPagesTest {
         when(house.generate(any(), eq(true), any())).thenThrow(new AiProviderFailure.InvalidAnswer("not a page"));
         assertThrows(AiProviderFailure.InvalidAnswer.class, () -> ask(page()));
         assertEquals(List.of(), groq.asked);
+    }
+
+    @Test
+    void aPageThatWaitedForGroqDoesNotGoThereWhenTheHouseIsBack() {
+        ask(page());
+        meanwhile = () -> when(house.isAvailable()).thenReturn(true);
+        assertTrue(assertThrows(AiProviderFailure.class, () -> ask(page())).isOperational());
+        assertEquals(1, groq.asked.size());
+    }
+
+    @Test
+    void whenSomebodyIsWaitingForGroqTheNextPersonHearsThatItIsBusy() {
+        ask(page());
+        meanwhile = () -> assertThrows(AiProviderFailure.Busy.class, () -> ask(page()));
+        ask(page());
+        assertEquals(2, groq.asked.size());
+    }
+
+    /** Their key has its own limits, and nobody asked for shorter pages from it. */
+    @Test
+    void aPersonsOwnGroqKeyIsAskedAsItAlwaysWas() {
+        when(connections.credential(7L, AiProvider.groq)).thenReturn(Optional.of("own-groq"));
+        ask(page());
+        assertFalse(groq.asked.getFirst().has("max_completion_tokens"));
+        assertFalse(groq.asked.getFirst().has("reasoning_effort"));
     }
 
     @Test

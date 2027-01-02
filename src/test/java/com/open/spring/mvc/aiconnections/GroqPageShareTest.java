@@ -20,11 +20,13 @@ import com.open.spring.mvc.aiconnections.GroqPageShare.State;
 class GroqPageShareTest {
     private final FakeHouseServer.TestClock clock = new FakeHouseServer.TestClock(Instant.parse("2027-01-04T17:00:00Z"));
     private final List<Duration> waits = new ArrayList<>();
+    private Runnable meanwhile = () -> {};
     private GroqPageShare share = share(60_000, 20);
 
     private GroqPageShare share(int tokensADay, int requestsADay) {
         return new GroqPageShare(true, tokensADay, requestsADay, clock, wait -> {
             waits.add(wait);
+            meanwhile.run();
             clock.advance(wait);
         });
     }
@@ -39,8 +41,18 @@ class GroqPageShareTest {
                 Duration.ofMinutes(8), answerTokens);
     }
 
+    private static AiPrompt check() {
+        return prompt("x".repeat(3_600), 1_000);
+    }
+
     private static Supplier<GroqAnswer> took(int tokens) {
         return () -> new GroqAnswer("{}", tokens);
+    }
+
+    private static Supplier<GroqAnswer> fails(int status) {
+        return () -> {
+            throw new AiProviderFailure(true, "no", status);
+        };
     }
 
     @Test
@@ -54,7 +66,7 @@ class GroqPageShareTest {
     void aPageAndItsCheckFitInOneMinuteAndTheNextPageWaitsForItsOwn() {
         share.ask(page(), took(4_700));
         clock.advance(Duration.ofSeconds(5));
-        share.ask(prompt("x".repeat(3_600), 1_000), took(1_300));
+        share.ask(check(), took(1_300));
         assertEquals(List.of(), waits);
         clock.advance(Duration.ofSeconds(5));
         share.ask(page(), took(4_700));
@@ -69,6 +81,67 @@ class GroqPageShareTest {
             return new GroqAnswer("{}", 4_700);
         });
         assertEquals(List.of(Duration.ofMinutes(1)), waits);
+    }
+
+    @Test
+    void oneRequestWaitsAtATimeAndTheNextHearsThatItIsBusy() {
+        share.ask(page(), took(4_700));
+        meanwhile = () -> {
+            assertEquals("line_full", share.refusal(page()));
+            assertThrows(AiProviderFailure.Busy.class, () -> share.ask(page(), took(4_700)));
+        };
+        share.ask(page(), took(4_700));
+        assertEquals(List.of(Duration.ofMinutes(1)), waits);
+        assertEquals("{}", share.ask(check(), took(1_300)));
+    }
+
+    /** Nobody gets a page without its check because somebody else's page is waiting. */
+    @Test
+    void aCheckThatFitsGoesBeforeThePageThatWaits() {
+        share.ask(page(), took(4_700));
+        List<String> order = new ArrayList<>();
+        meanwhile = () -> share.ask(check(), () -> {
+            order.add("check");
+            return new GroqAnswer("{}", 1_300);
+        });
+        share.ask(page(), () -> {
+            order.add("page");
+            return new GroqAnswer("{}", 4_700);
+        });
+        assertEquals(List.of("check", "page"), order);
+    }
+
+    @Test
+    void aRequestThatWaitedLooksAgainWhetherTheMinuteHasRoom() {
+        share.ask(page(), took(4_700));
+        meanwhile = () -> {
+            meanwhile = () -> {};
+            share.ask(check(), took(3_000)); // longer than most, and it goes out a minute before the page wakes
+            clock.advance(Duration.ofSeconds(-20)); // the page wakes early
+        };
+        share.ask(page(), took(4_700));
+        assertEquals(List.of(Duration.ofMinutes(1), Duration.ofSeconds(20)), waits);
+    }
+
+    @Test
+    void aRequestThatWaitedLeavesGroqAloneAfterARefusalMeanwhile() {
+        share.ask(page(), took(4_700));
+        meanwhile = () -> assertThrows(AiProviderFailure.class, () -> share.ask(check(), fails(429)));
+        AiProviderFailure failure = assertThrows(AiProviderFailure.class, () -> share.ask(page(), () -> {
+            throw new AssertionError("sent while Groq is left alone");
+        }));
+        assertTrue(failure.isOperational());
+        assertEquals(State.BUSY, share.state());
+    }
+
+    /** Two people can both be told there is room for one more. */
+    @Test
+    void theDayIsLookedAtAgainWhenARequestGoesOut() {
+        share = share(13_500, 20);
+        share.ask(page(), took(5_900));
+        meanwhile = () -> share.ask(check(), took(2_000));
+        assertEquals(null, share.refusal(page()));
+        assertThrows(AiProviderFailure.class, () -> share.ask(page(), took(5_900)));
     }
 
     @Test
@@ -110,9 +183,7 @@ class GroqPageShareTest {
         share = share(9_000, 20); // room for one page, so a refusal that cost something would show
         for (int status : List.of(429, 401, 402, 403)) {
             assertEquals(State.READY, share.state());
-            assertThrows(AiProviderFailure.class, () -> share.ask(page(), () -> {
-                throw new AiProviderFailure(true, "limit", status);
-            }));
+            assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(status)));
             assertEquals(State.BUSY, share.state());
             assertEquals("resting", share.refusal(page()));
             clock.advance(GroqPageShare.REST);
@@ -121,11 +192,22 @@ class GroqPageShareTest {
     }
 
     @Test
-    void anyOtherFailureDoesNotStopTheNextPage() {
-        assertThrows(AiProviderFailure.class, () -> share.ask(page(), () -> {
-            throw new AiProviderFailure(true, "down", 503);
-        }));
+    void anErrorFromGroqCostsNothingAndDoesNotStopTheNextPage() {
+        for (int status : List.of(400, 404, 413, 500, 502, 503)) {
+            for (int press = 0; press < 5; press++) {
+                assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(status)));
+            }
+        }
         assertEquals(State.READY, share.state());
+        assertEquals(List.of(), waits);
+    }
+
+    /** It may have been written all the same, and then Groq counts it. */
+    @Test
+    void noAnswerInTimeCostsWhatItAskedFor() {
+        share = share(9_000, 20);
+        assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(0)));
+        assertEquals(State.USED_UP, share.state());
     }
 
     @Test

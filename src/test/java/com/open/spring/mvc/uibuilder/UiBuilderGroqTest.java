@@ -22,6 +22,7 @@ import com.open.spring.mvc.aiconnections.AiConnectionService;
 import com.open.spring.mvc.aiconnections.AiGradingRouter;
 import com.open.spring.mvc.aiconnections.AiHouseModelClient;
 import com.open.spring.mvc.aiconnections.AiProviderClient;
+import com.open.spring.mvc.aiconnections.AiProviderFailure;
 import com.open.spring.mvc.aiconnections.FakeGroqServer;
 import com.open.spring.mvc.aiconnections.GroqPageShare;
 import com.open.spring.mvc.uibuilder.UiBuilderAiService.Answer;
@@ -37,6 +38,7 @@ class UiBuilderGroqTest {
     private final AiHouseModelClient house = mock(AiHouseModelClient.class);
     private final Caller hop = new Caller(1, "hop", "Hop Student", false);
     private FakeGroqServer groq;
+    private AiGradingRouter router;
     private UiBuilderAiService ai;
 
     @BeforeEach
@@ -44,9 +46,13 @@ class UiBuilderGroqTest {
         store.person(1, "hop", "Hop Student");
         groq = new FakeGroqServer(Clock.systemUTC());
         when(connections.credential(anyLong(), any())).thenReturn(Optional.empty());
-        AiGradingRouter router = new AiGradingRouter(connections,
+        router = new AiGradingRouter(connections,
                 new AiProviderClient(new ObjectMapper(), "http://127.0.0.1:1/gemini", "openai/gpt-oss-20b", groq.url()),
                 house, new GroqPageShare(true, 60_000, 20), "school-gemini", "school-groq");
+        start();
+    }
+
+    private void start() {
         ExecutorServiceAdapter atOnce = new ExecutorServiceAdapter(new SyncTaskExecutor());
         ai = new UiBuilderAiService(router, store.people, Clock.systemUTC(), atOnce, atOnce);
     }
@@ -101,9 +107,20 @@ class UiBuilderGroqTest {
     }
 
     @Test
+    void whenSomebodyIsWaitingForGroqTheReasonIsThatItIsBusy() {
+        AiGradingRouter busy = mock(AiGradingRouter.class);
+        when(busy.generate(any(), any(), any(), any())).thenThrow(new AiProviderFailure.Busy("waiting"));
+        router = busy;
+        start();
+        assertEquals(Reason.BUSY, ask("page", "A page for our flood app", true).reason());
+    }
+
+    @Test
     void anAnswerThatIsNotAPageIsUnreadable() {
         groq.answer = "Here you go!";
         assertEquals(Reason.UNREADABLE, ask("page", "A page for our flood app", true).reason());
+        int asked = groq.asked.size();
         assertNull(ask("check", "1. We won.", false).answer());
+        assertEquals(asked, groq.asked.size());
     }
 }
