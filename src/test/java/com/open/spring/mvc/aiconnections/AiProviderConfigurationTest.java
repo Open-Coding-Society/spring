@@ -64,6 +64,14 @@ class AiProviderConfigurationTest {
         assertTrue(client(environment).isConfigured(AiProvider.gemini));
     }
 
+    @Test void pagesGetAPartOfTheSchoolsGroqDayAndOneSettingTurnsThatOff() throws IOException {
+        var defaults = environment(Map.of());
+        assertEquals("true", defaults.getProperty("ui-builder.ai.groq.enabled"));
+        assertEquals(60_000, defaults.getProperty("ui-builder.ai.groq.tokens-per-day", Integer.class));
+        assertEquals(20, defaults.getProperty("ui-builder.ai.groq.requests-per-day", Integer.class));
+        assertEquals("false", environment(Map.of("UI_BUILDER_GROQ_ENABLED", "false")).getProperty("ui-builder.ai.groq.enabled"));
+    }
+
     @Test void aBrokenEndpointOnlyDisablesThatProvider() throws IOException {
         var brokenGroq = client(environment(Map.of("GROQ_SERVER", "bad URL")));
         assertFalse(brokenGroq.isConfigured(AiProvider.groq));

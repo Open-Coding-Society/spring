@@ -42,6 +42,7 @@ Changing the models on the key does not move OCS ahead of a teacher's personal G
 | --- | --- | --- |
 | `live` | Individual actions | Personal Gemini → personal Groq → House → system Gemini → system Groq |
 | `personal_then_house` | Build with AI in the UI Builder | Personal Gemini → personal Groq → House |
+| `personal_house_then_groq` | Build with AI, when the page told the student Groq may write it | Personal Gemini → personal Groq → House → system Groq, only while House is out of service and within [GroqPageShare][groqpages] |
 | `school_first` | Pages batch regrades and similarity scans | House → system Gemini → system Groq → personal Gemini → personal Groq |
 | `personal_only` | A submit during the night window, only when the submitter has a personal key | Personal Gemini → personal Groq; a failure queues the revision for the night run |
 | `system` | Queues and scheduled work, no requester | House → system Gemini → system Groq |
@@ -54,7 +55,7 @@ than becoming a background job.
 | --- | --- |
 | Toolchain or GameBuilder chat | Both helpers use [ToolchainChatService][chat] and `generateForCurrentUser` on the signed-in request thread. |
 | Lesson hints | [LessonAiApiController][hints] passes the person asking for help, personal keys first. |
-| **Build with AI** in the UI Builder | [UiBuilderAiService][uibuilder] passes the student with `Order.PERSONAL_THEN_HOUSE`: their own key or House, never the school's Gemini and Groq keys, which somebody pays for. A whole page is a long answer, so its prompt gives House eight minutes (`houseTimeout`) and a personal key 60 seconds. |
+| **Build with AI** in the UI Builder | [UiBuilderAiService][uibuilder] passes the student with `Order.PERSONAL_THEN_HOUSE`: their own key or House. While House is out of service, `Order.PERSONAL_HOUSE_THEN_GROQ` adds a small daily share of the school's Groq key, and never its Gemini key, which somebody pays for. A whole page is a long answer, so its prompt gives House eight minutes (`houseTimeout`) and a personal key 60 seconds. |
 | **Check similarity** or **Re-run AI grading** | [SimilarityAiJudge][similarity] and the [submission controller][submission] select `Order.SCHOOL_FIRST` for each pair or batch item. They retain the authenticated initiator for fallback, not the students whose work is being checked. |
 | Teacher uses **AI Regrade** during an interview | [Submission controller][submission] passes the authenticated teacher to `grade`. Never look up the student's key on the teacher's behalf. |
 | Student submits or revises | [SubmissionAiGrader.autoGrade][grader] passes the acting user outside the night window. During the window it grades right away only when that user has a personal key (`personal_only`); without one, or when those keys fail, it queues the revision for the night run. |
@@ -84,7 +85,7 @@ and changes the timeout. Server queues stay school-only even when started manual
 | Model selection | Model is in the generation URL | `model` in the request body | `model` in the request body: each model from `GET /models` in turn |
 | Request | `generateContent`, `contents` and optional `generationConfig` | Chat completions, `messages`, optional JSON mode | Chat completions, `messages`, `stream: false`, optional JSON mode |
 | Answer | Join non-thought text parts of the first candidate | [AiAnswer.chatText][answer] | Same parser as Groq; ignores reasoning and strips `<think>` blocks |
-| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit | Can retry a rejected JSON format without `response_format`, then ask the next listed model on a retryable failure. A failing model is tried last for a while ([which model answers](house-model-architecture.md#which-model-answers)). |
+| Special handling | A retryable rubric 404 can try a different URL once on the same scheme, host and port | [GroqOutputBudget][budget] can compact grading output or skip Groq when required scores will not fit. [GroqPageShare][groqpages] keeps UI Builder pages inside Groq's minute and a share of its day | Can retry a rejected JSON format without `response_format`, then ask the next listed model on a retryable failure. A failing model is tried last for a while ([which model answers](house-model-architecture.md#which-model-answers)). |
 
 [AiProvider][provider] lists the two cloud providers supported by Profile. It is **not**
 a catalog of all models. `HOUSE` is a separate credential source with its own settings,
@@ -232,6 +233,7 @@ an unusable answer from one house model, missing keys, timeouts and refusals.
 [failure]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiProviderFailure.java
 [answer]: ../../src/main/java/com/open/spring/mvc/aiconnections/AiAnswer.java
 [budget]: ../../src/main/java/com/open/spring/mvc/aiconnections/GroqOutputBudget.java
+[groqpages]: ../../src/main/java/com/open/spring/mvc/aiconnections/GroqPageShare.java
 [submission]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentSubmissionAPIController.java
 [grader]: ../../src/main/java/com/open/spring/mvc/assignments/SubmissionAiGrader.java
 [grading]: ../../src/main/java/com/open/spring/mvc/assignments/AssignmentAiGradingService.java

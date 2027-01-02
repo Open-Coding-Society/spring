@@ -8,9 +8,11 @@ import java.time.Duration;
 /**
  * A text-generation request, independent of the provider and of whose credentials may be used.
  * houseTimeout is how long somebody waits for the house model, when that isn't timeout.
+ * answerTokens is the most the school's Groq key may think and write for a page; 0 for everything else.
  */
 public record AiPrompt(Kind kind, String text, int hackCount, String instruction, List<Turn> history,
-        Map<String, Object> responseSchema, Duration timeout, Double temperature, Duration houseTimeout) {
+        Map<String, Object> responseSchema, Duration timeout, Double temperature, Duration houseTimeout,
+        int answerTokens) {
     public enum Kind { GRADING, RUBRIC, JSON, TEXT, CHAT }
     public record Turn(boolean assistant, String text) {}
 
@@ -44,10 +46,10 @@ public record AiPrompt(Kind kind, String text, int hackCount, String instruction
                 Duration.ofSeconds(30), 0.4);
     }
 
-    /** A prompt whose house timeout is its timeout. */
+    /** A prompt whose house timeout is its timeout, with no limit of its own on the answer. */
     public AiPrompt(Kind kind, String text, int hackCount, String instruction, List<Turn> history,
             Map<String, Object> responseSchema, Duration timeout, Double temperature) {
-        this(kind, text, hackCount, instruction, history, responseSchema, timeout, temperature, timeout);
+        this(kind, text, hackCount, instruction, history, responseSchema, timeout, temperature, timeout, 0);
     }
 
     /** This prompt as the house gets it. */
