@@ -44,8 +44,8 @@ public class GroqPageShare {
     /** After a refusal: grading needs the key, or the key itself doesn't work. */
     static final Duration REST = Duration.ofMinutes(10);
     private static final Set<Integer> REFUSALS = Set.of(401, 402, 403, 429);
-    /** The status of a failure without an answer: Groq may have written the page all the same, and counts it then. */
-    private static final int NO_ANSWER = 0;
+    /** No answer in time (0), or JSON that Groq turned down (400): it may have written the page, and counts it then. */
+    private static final Set<Integer> MAYBE_WRITTEN = Set.of(0, 400);
     static final String TOO_LONG = "too_long";
     static final String LINE_FULL = "line_full";
     private static final Duration MINUTE = Duration.ofMinutes(1);
@@ -73,8 +73,8 @@ public class GroqPageShare {
     private final Pause pause;
     private final Deque<Spend> spends = new ArrayDeque<>();
     private Instant restsUntil = Instant.MIN;
-    /** One request at a time waits for room. A second one would wait minutes, so it isn't sent. */
-    private boolean someoneWaits;
+    /** The one request that waits for room, or null. A second one would wait minutes, so it isn't sent. */
+    private AiPrompt waiting;
 
     @Autowired
     public GroqPageShare(@Value("${ui-builder.ai.groq.enabled}") boolean on,
@@ -107,7 +107,12 @@ public class GroqPageShare {
     synchronized String refusal(AiPrompt prompt) {
         int tokens = mostTokens(prompt);
         String refusal = refusal(tokens);
-        return refusal == null && someoneWaits && untilRoom(tokens).isPositive() ? LINE_FULL : refusal;
+        return refusal == null && waiting != null && !mayGoFirst(prompt, tokens) ? LINE_FULL : refusal;
+    }
+
+    /** The check of a page somebody already has is shorter than the page that waits, and may fit before it. */
+    private boolean mayGoFirst(AiPrompt prompt, int tokens) {
+        return prompt.answerTokens() < waiting.answerTokens() && !untilRoom(tokens).isPositive();
     }
 
     private String refusal(int tokens) {
@@ -127,8 +132,8 @@ public class GroqPageShare {
             if (REFUSALS.contains(failure.getHttpStatus())) {
                 rest();
             }
-            if (failure.getHttpStatus() != NO_ANSWER) {
-                forget(spend); // an error page costs no tokens
+            if (!MAYBE_WRITTEN.contains(failure.getHttpStatus())) {
+                forget(spend); // any other error costs no tokens
             }
             throw failure;
         }
@@ -144,7 +149,7 @@ public class GroqPageShare {
             if (!wait.isPositive()) {
                 return spend(tokens);
             }
-            someoneWaits = true;
+            waiting = prompt;
         }
         try {
             while (true) {
@@ -163,7 +168,7 @@ public class GroqPageShare {
             throw new AiProviderFailure(false, "The AI request was interrupted.");
         } finally {
             synchronized (this) {
-                someoneWaits = false;
+                waiting = null;
             }
         }
     }

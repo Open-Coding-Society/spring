@@ -95,7 +95,18 @@ class GroqPageShareTest {
         assertEquals("{}", share.ask(check(), took(1_300)));
     }
 
-    /** Nobody gets a page without its check because somebody else's page is waiting. */
+    /** However short it is: a class pressing one after another would keep the first of them waiting. */
+    @Test
+    void aPageNeverGoesBeforeThePageThatWaits() {
+        share.ask(page(), took(4_700));
+        AiPrompt brief = prompt("x".repeat(360), 2_800);
+        assertEquals(null, share.refusal(brief)); // it fits beside the first
+        meanwhile = () -> assertThrows(AiProviderFailure.Busy.class, () -> share.ask(brief, took(1_000)));
+        share.ask(page(), took(4_700));
+        assertEquals(List.of(Duration.ofMinutes(1)), waits);
+    }
+
+    /** It is the second half of a page somebody already has. */
     @Test
     void aCheckThatFitsGoesBeforeThePageThatWaits() {
         share.ask(page(), took(4_700));
@@ -193,7 +204,7 @@ class GroqPageShareTest {
 
     @Test
     void anErrorFromGroqCostsNothingAndDoesNotStopTheNextPage() {
-        for (int status : List.of(400, 404, 413, 500, 502, 503)) {
+        for (int status : List.of(404, 413, 500, 502, 503)) {
             for (int press = 0; press < 5; press++) {
                 assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(status)));
             }
@@ -202,12 +213,14 @@ class GroqPageShareTest {
         assertEquals(List.of(), waits);
     }
 
-    /** It may have been written all the same, and then Groq counts it. */
+    /** No answer in time, or a 400 for broken JSON: it may have been written all the same, and then Groq counts it. */
     @Test
-    void noAnswerInTimeCostsWhatItAskedFor() {
-        share = share(9_000, 20);
-        assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(0)));
-        assertEquals(State.USED_UP, share.state());
+    void whatMayHaveBeenWrittenCostsWhatItAskedFor() {
+        for (int status : List.of(0, 400)) {
+            share = share(9_000, 20);
+            assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(status)));
+            assertEquals(State.USED_UP, share.state(), "HTTP " + status);
+        }
     }
 
     @Test
