@@ -216,10 +216,10 @@ class GroqPageShareTest {
         assertEquals(List.of(), waits);
     }
 
-    /** No answer in time, or a 400 for broken JSON: it may have been written all the same, and then Groq counts it. */
+    /** No answer in time, or a 400 or 422 for broken JSON: it may have been written all the same, and then Groq counts it. */
     @Test
     void whatMayHaveBeenWrittenCostsWhatItAskedFor() {
-        for (int status : List.of(0, 400)) {
+        for (int status : List.of(0, 400, 422)) {
             share = share(9_000, 20);
             assertThrows(AiProviderFailure.class, () -> share.ask(page(), fails(status)));
             assertEquals(State.USED_UP, share.state(), "HTTP " + status);

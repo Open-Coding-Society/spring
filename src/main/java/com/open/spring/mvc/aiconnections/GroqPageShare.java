@@ -44,8 +44,8 @@ public class GroqPageShare {
     /** After a refusal: grading needs the key, or the key itself doesn't work. */
     static final Duration REST = Duration.ofMinutes(10);
     private static final Set<Integer> REFUSALS = Set.of(401, 402, 403, 429);
-    /** No answer in time (0), or JSON that Groq turned down (400): it may have written the page, and counts it then. */
-    private static final Set<Integer> MAYBE_WRITTEN = Set.of(0, 400);
+    /** No answer in time (0), or JSON that Groq turned down (400, 422): it may have written the page, and counts it then. */
+    private static final Set<Integer> MAYBE_WRITTEN = Set.of(0, 400, 422);
     static final String TOO_LONG = "too_long";
     static final String LINE_FULL = "line_full";
     /** Groq's minute starts when a request arrives, a moment after it was sent here. */
